@@ -62,7 +62,7 @@ def test_options_defaults(tab):
     assert o.ed_start.text() == "1998-01-16"
     assert o.phase.currentIndex() == 0          # All altitudes
     assert o.box_size.value() == 10.0
-    assert o.detail.currentText() == P.GLOBE_DETAIL_DEFAULT
+    assert not hasattr(o, "detail")             # one Moon map, the finest
     assert not o.btn_download.isEnabled()       # enabled only after a search
 
 
@@ -394,13 +394,6 @@ def test_dataset_dropdown_defaults_and_gating(tab):
     assert tab.opts.element.currentText() == "Th"          # the famous LP map
     assert tab.opts.cmap.currentText() == "Viridis"
     assert not hasattr(tab.opts, "btn_globe")              # rebuild is automatic
-
-
-def test_detail_change_rebuilds_globe(tab, monkeypatch):
-    calls = []
-    monkeypatch.setattr(tab, "_build_globe", lambda force=False: calls.append(force))
-    tab.opts.detail.setCurrentText("Standard (1.0°)")
-    assert calls == [True]
 
 
 def test_colormap_choice_applies_to_drape(tab, monkeypatch):
@@ -1235,7 +1228,93 @@ def test_landmarks_js_has_dot_and_label_shells(tab, monkeypatch):
     assert "Mare Imbrium" in script
 
 
-def test_globe_detail_settings_are_valid():
-    assert P.GLOBE_DETAIL_DEFAULT in P.GLOBE_DETAIL
-    for n_lon, n_lat in P.GLOBE_DETAIL.values():
-        assert n_lon == 2 * n_lat              # equirectangular aspect
+def test_globe_mesh_is_equirectangular():
+    n_lon, n_lat = P.GLOBE_MESH
+    assert n_lon == 2 * n_lat
+
+
+def test_globe_keeps_the_camera_outside_the_moon():
+    """Scroll zoom must stop above the surface, not pass into the sphere."""
+    js = P._GLOBE_JS
+    assert "setDistanceLimits(camFloor(), Infinity)" in js
+    assert "gd.on('plotly_relayout', guardCamera)" in js
+    assert "WARA_MIN_DISTANCE" in js and P.GLOBE_MIN_DISTANCE > 1.0
+
+
+def test_options_panel_combos_cannot_widen_the_column(tab):
+    """The options column is a fixed width; a combo sized to its longest
+    item sets a minimum wider than it and clips every row's right edge
+    (a "Color path by" combo did). Offscreen font metrics are not a real
+    display's, so this pins the structure — each combo elides — rather
+    than a pixel width; run the GUI to check by eye."""
+    from PyQt5.QtWidgets import QComboBox
+
+    loose = [c.itemText(0) for c in tab.opts.widget().findChildren(QComboBox)
+             if c.sizeAdjustPolicy()
+             != QComboBox.AdjustToMinimumContentsLengthWithIcon]
+    assert loose == []
+
+
+def test_track_colour_by_altitude_gcr_and_deadtime(tab):
+    day = _fake_day(lat=[0.0, 40.0, 80.0, -40.0], lon=[10.0, 20.0, 30.0, 40.0])
+    day.altitude_km = np.array([95.0, 100.0, 105.0, 110.0])
+    day.deadtime = np.array([0.04, 0.041, 0.042, 0.043])
+    tab._load_done([day])
+    combo = tab.opts.track_colour
+    combo.setCurrentIndex(combo.findData("altitude"))
+    *_, color, _, title = tab.track_arrays()
+    assert color == [95.0, 100.0, 105.0, 110.0] and title == "altitude (km)"
+    combo.setCurrentIndex(combo.findData("deadtime"))
+    *_, color, _, title = tab.track_arrays()
+    assert np.allclose(color, [4.0, 4.1, 4.2, 4.3]) and "dead time" in title
+    combo.setCurrentIndex(combo.findData("gcr"))
+    *_, color, _, title = tab.track_arrays()
+    assert len(color) == 4 and title.startswith("GCR monitor")
+
+
+def test_track_colour_falls_back_to_time_without_records(tab, monkeypatch):
+    calls = []
+    monkeypatch.setattr(tab, "_js", lambda script: calls.append(script))
+    _fake_meta(tab)
+    tab.opts.ed_start.setText("")
+    tab.opts.ed_end.setText("")
+    combo = tab.opts.track_colour
+    combo.setCurrentIndex(combo.findData("gcr"))   # metadata has no spectra
+    tab.opts.cb_track.setChecked(True)
+    assert "colored by time" in tab.opts.status.text()
+    combo.setCurrentIndex(combo.findData("altitude"))
+    assert "colored by altitude (km)" in tab.opts.status.text()
+
+
+def test_map_controls_are_hidden_until_they_apply(tab):
+    """Element, map pixels, colormap and opacity show only where they act:
+    none on Raw, all four on Calibrated, the colormap alone on Elevation,
+    colormap and opacity on the neutron maps."""
+    o = tab.opts
+    rows = (o.row_element, o.row_resolution, o.row_cmap, o.row_opacity)
+
+    def shown():
+        return tuple(not r.isHidden() for r in rows)
+
+    assert o.dataset.currentIndex() == 0
+    assert shown() == (False, False, False, False)
+    o.dataset.setCurrentIndex(1)
+    assert shown() == (True, True, True, True)
+    o.dataset.setCurrentIndex(2)
+    assert shown() == (False, False, True, False)
+    o.dataset.setCurrentIndex(1)
+    o.mission.setCurrentIndex(1)                  # NS
+    assert shown() == (False, False, True, True)
+    o.mission.setCurrentIndex(0)
+    assert shown() == (True, True, True, True)
+    assert all(c.isEnabled() for c in (o.element, o.resolution, o.cmap, o.opacity))
+
+
+def test_path_colour_is_hidden_until_the_path_is_shown(tab, monkeypatch):
+    monkeypatch.setattr(tab, "_draw_track", lambda *a, **k: None)
+    o = tab.opts
+    assert not o.cb_track.isChecked() and o.row_track_colour.isHidden()
+    o.cb_track.setChecked(True)
+    assert not o.row_track_colour.isHidden()
+    o.cb_track.setChecked(False)
+    assert o.row_track_colour.isHidden()

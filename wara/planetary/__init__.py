@@ -16,6 +16,9 @@ Step 4: one map type for every lunar dataset, :class:`LunarMap`
 LP Level-1 spectra, Kaguya GRS, the LP/Kaguya crustal field, Diviner and M3,
 2D map views (:mod:`wara.planetary.mapplot`) and, with PyVista installed,
 3D globes and terrain (:mod:`wara.planetary.render3d`, imported on use).
+Step 5: the whole LP-GRS mission as one memory-mapped array
+(:mod:`wara.planetary.lp_mission`) and the reduction checks and
+corrections of the RDR, orientation included (:mod:`wara.planetary.lp_reduce`).
 """
 from .abundance import (
     ABUNDANCE_ELEMENTS,
@@ -37,6 +40,22 @@ from .lola import (
     read_lola_dem,
 )
 from .lp_level1 import read_level1_rates, read_level1_spectra
+from .lp_mission import (
+    PERIODS,
+    LPGrsMission,
+    PixelTable,
+    build_mission_cache,
+    energy_scale,
+    track_colour,
+)
+from .lp_reduce import (
+    compare_level1,
+    fit_orientation,
+    height_factor,
+    line_centroid,
+    moon_solid_angle,
+    reduce_pixels,
+)
 from .lp_mag import read_crustal_field, read_lp_mag, read_lp_mag_vector
 from .lp_special import LP_SPECIAL, read_fast_spectra, read_special
 from .lunarmap import LunarMap
@@ -92,6 +111,18 @@ from .moon import (
 )
 
 __all__ = [
+    "LPGrsMission",
+    "PERIODS",
+    "PixelTable",
+    "build_mission_cache",
+    "compare_level1",
+    "energy_scale",
+    "fit_orientation",
+    "height_factor",
+    "line_centroid",
+    "moon_solid_angle",
+    "reduce_pixels",
+    "track_colour",
     "ABUNDANCE_ELEMENTS",
     "ABUNDANCE_RESOLUTIONS",
     "LP_ABUNDANCE_BASE_URL",

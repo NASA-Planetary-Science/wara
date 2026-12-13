@@ -79,3 +79,56 @@ also work on a machine without a display.
   LOLA relief.
 
 The example `examples/planetary/example_lunar_maps.py` runs the whole chain.
+
+## The whole LP-GRS mission, and its reduction
+
+The RDR is 512 daily products holding 1 252 234 spectra of 32 s each.
+`build_mission_cache()` reads them once, in about 3 minutes, into
+`<data_root>/lp_grs_rdr/mission/`. `LPGrsMission.open()` then opens the cache.
+Its per-record table (time, position, altitude, dead time) is in memory, and the
+2.6 GB of spectra stay a read-only memory map. `mission.period("high1")` selects
+one of the team's three periods. The spin flip at `t = 278.5` d and the orbit
+lowering at `t = 352.802` d separate `high1`, `high2` and `low`.
+
+`PixelTable` bins spectra into equal-area pixels. Use
+`PixelTable.from_level1()` for the team's 1 790-pixel 5° table, or
+`PixelTable.regular(deg)` for any other size.
+
+`wara.planetary.lp_reduce` checks what the RDR already carries:
+
+* gain, from daily line centroids with `daily_lines`;
+* cosmic-ray normalisation, from `daily_windows` on the polar 6.13 MeV rate;
+* altitude, with `moon_solid_angle` and `height_factor`.
+
+`compare_level1` reproduces the team's Level-1 5° spectra pixel by pixel.
+
+The RDR is **not** corrected for spacecraft orientation: Lawrence et al. (2004)
+applied their latitude correction only to the energy-band Th and Fe analyses.
+Before the spin flip the north reads low, because gamma rays from the Moon
+cross the thick part of the anticoincidence shield there, and the south reads
+high; after the flip, the reverse. The flip
+reversed the response, so at the same pixel `ln(high1/high2)` measures the odd
+part of the response with the surface cancelled. `fit_orientation` fits that
+part in energy bands. `reduce_pixels(mission, bounds, energy, orientation)`
+then gives orientation-corrected mean spectra per pixel, with errors from the
+record-to-record spread.
+
+```python
+from wara.planetary import (LPGrsMission, PixelTable, energy_scale,
+                            fit_orientation, reduce_pixels)
+m = LPGrsMission.open()
+table = PixelTable.from_level1()
+R = fit_orientation(m, table.bounds, energy_scale())
+red = reduce_pixels(m, table.bounds, energy_scale(), R, ("high1", "high2"))
+th, th_err = red.window(2.4, 2.8)
+```
+
+`examples/planetary/example_lp_reduction.py` runs these steps. Do not
+combine the low-altitude phase with the high one yet. The RDR's altitude
+correction assumes that the rate above the cruise spectrum scales with the
+Moon's solid angle; at the same pixels the corrected low/high ratio still
+depends on energy (0.89 at 1-3 MeV, 0.98 at 7-8 MeV), so that model leaves a
+residual.
+
+In the Planetary tab, the orbit path can be coloured by time, altitude, GCR
+monitor or dead time. The values come from `track_colour`.

@@ -5,7 +5,7 @@ First mission: **Lunar Prospector GRS** (see :mod:`wara.planetary.lp`).
 Layout (like the other tabs, Options / Page / Controller trio):
 
 * OPTIONS — mission picker, PDS search (date range + orbit phase), download,
-  load-into-memory, region selection size, globe detail.
+  load-into-memory, region selection size.
 * PAGE — vertical split: a fully interactive high-resolution 3D Moon (Plotly
   in a ``QWebEngineView``, ~3/4 of the height) above a matplotlib spectrum
   canvas (~1/4) showing the summed LP-GRS gamma spectrum for the selected
@@ -45,19 +45,21 @@ from .webcompat import plotly_html
 
 PLANET_PLOT_BG = T.BG_PLOT
 
-# Globe mesh resolution per detail setting. The visual sharpness of a Plotly
-# surface equals its *mesh* density (the texture is sampled at the vertices),
-# so "high resolution" means a dense mesh + the 2048-px bundled texture.
 # Upper end of the NS altitude filter: the archived spacecraft altitudes top
 # out near 128 km, so this doubles as "no upper bound".
 NS_ALT_MAX = 150.0
 
-GLOBE_DETAIL = {
-    "Standard (1.0°)": (360, 180),
-    "High (0.5°)": (720, 360),
-    "Ultra (0.35°)": (1024, 512),
-}
-GLOBE_DETAIL_DEFAULT = "Ultra (0.35°)"
+# The globe's mesh. A Plotly surface is only as sharp as its mesh (the
+# texture is sampled at the vertices), so the Moon is always drawn at the
+# finest mesh it renders smoothly with, under the 2048-px bundled texture.
+# There is one Moon map: no coarser setting, and nothing swaps on zoom.
+GLOBE_MESH = (1024, 512)
+
+# How close the camera may come to the surface, as a multiple of the
+# highest surface radius (relief included). Plotly's scroll zoom would
+# otherwise carry the camera through the surface, and from inside the
+# sphere it shows the far wall: a different region, seemingly sharper.
+GLOBE_MIN_DISTANCE = 1.04
 
 # Downloads live inside the package's planetary data folder (gitignored), so
 # datasets a user decides to keep survive; the bundled orbit-metadata CSV
@@ -81,6 +83,11 @@ MIN_TRACK_POINTS = 50000
 # perceptually-uniform first, then the classics.
 ABUNDANCE_COLORSCALES = ["Viridis", "Cividis", "Jet", "Hot", "Portland",
                          "Electric", "Blackbody"]
+
+
+def _colour_label(title):
+    """Status-line name of a track colouring, from its colour-bar title."""
+    return "time" if title.startswith("days since") else title
 
 
 # ── Background worker ─────────────────────────────────────────────────────────
@@ -329,15 +336,15 @@ class PlanetaryOptions(QScrollArea):
             "Element/oxide of the abundance map (Th/K/U in ppm, oxides in "
             "weight fraction)")
         self.element.setEnabled(False)
-        row, _ = labeled_row("Element", self.element); lay.addWidget(row)
-        self.grs_only.append(row)
+        self.row_element, _ = labeled_row("Element", self.element)
+        lay.addWidget(self.row_element)
 
         self.resolution = _compact(ComboBox(), 5)
         self.resolution.addItems(["2°", "5°", "20°"])
         self.resolution.setToolTip("Map pixel size (equal-area binning)")
         self.resolution.setEnabled(False)
-        row, _ = labeled_row("Map pixels", self.resolution); lay.addWidget(row)
-        self.grs_only.append(row)
+        self.row_resolution, _ = labeled_row("Map pixels", self.resolution)
+        lay.addWidget(self.row_resolution)
 
         from wara.planetary.ns import NS_MENU
         self.ns_kind = _compact(ComboBox(), 10)
@@ -450,7 +457,8 @@ class PlanetaryOptions(QScrollArea):
         self.cmap.setToolTip(
             "Colormap of the abundance / neutron map draped on the Moon")
         self.cmap.setEnabled(False)
-        row, _ = labeled_row("Colormap", self.cmap); lay.addWidget(row)
+        self.row_cmap, _ = labeled_row("Colormap", self.cmap)
+        lay.addWidget(self.row_cmap)
 
         self.opacity = DoubleSpinBox()
         self.opacity.setRange(10.0, 100.0); self.opacity.setValue(100.0)
@@ -462,7 +470,8 @@ class PlanetaryOptions(QScrollArea):
             "semi-transparent layer over the grey albedo Moon, so the base "
             "shows through (including the 3D topography relief if enabled)")
         self.opacity.setEnabled(False)
-        row, _ = labeled_row("Opacity", self.opacity); lay.addWidget(row)
+        self.row_opacity, _ = labeled_row("Opacity", self.opacity)
+        lay.addWidget(self.row_opacity)
 
         self.btn_info = QPushButton("Mission info…")
         self.btn_info.setObjectName("action_btn")
@@ -611,13 +620,6 @@ class PlanetaryOptions(QScrollArea):
         lay.addWidget(self.btn_clear_sel)
 
         lay.addWidget(hsep()); lay.addWidget(header("GLOBE"))
-        self.detail = _compact(ComboBox())
-        self.detail.addItems(list(GLOBE_DETAIL))
-        self.detail.setCurrentText(GLOBE_DETAIL_DEFAULT)
-        self.detail.setToolTip(
-            "Globe mesh density. Finer = sharper Moon, larger render. "
-            "Changing it rebuilds the globe (overlays are redrawn)")
-        row, _ = labeled_row("Detail", self.detail); lay.addWidget(row)
         self.cb_flat = QCheckBox("2D map (equirectangular)")
         self.cb_flat.setToolTip(
             "Project the Moon onto a flat longitude/latitude map "
@@ -642,6 +644,20 @@ class PlanetaryOptions(QScrollArea):
             "and altitude). Uses the loaded records, or the bundled "
             "whole-mission metadata when nothing is loaded")
         lay.addWidget(self.cb_track)
+        from wara.planetary.lp_mission import TRACK_COLOURS
+        self.track_colour = _compact(ComboBox(), 9)
+        for key, (label, _unit) in TRACK_COLOURS.items():
+            self.track_colour.addItem(label, key)
+        self.track_colour.setToolTip(
+            "What the orbit path is colored by. Altitude and time work for "
+            "any path; the GCR monitor (the 6.13 MeV oxygen window, the "
+            "team's cosmic-ray monitor) and dead time need loaded LP-GRS "
+            "records")
+        self.row_track_colour, _ = labeled_row("Color path by", self.track_colour)
+        lay.addWidget(self.row_track_colour)
+        # Like the map controls, shown only where it acts: with a path drawn.
+        self.row_track_colour.setVisible(self.cb_track.isChecked())
+        self.cb_track.toggled.connect(self.row_track_colour.setVisible)
 
         self.status = QLabel("")
         self.status.setObjectName("stat_key"); self.status.setWordWrap(True)
@@ -654,10 +670,31 @@ class PlanetaryOptions(QScrollArea):
 
     def set_mission_mode(self, neutrons):
         """Show one instrument's controls and hide the other's."""
+        self._neutrons = neutrons
         for w in self.grs_only:
             w.setVisible(not neutrons)
         for w in self.ns_only:
             w.setVisible(neutrons)
+        self.sync_map_controls()
+
+    def sync_map_controls(self):
+        """Show the map controls only where they act, hiding the rest.
+
+        Element and map pixels belong to the Calibrated abundance maps; the
+        colormap also colours the LOLA elevation and the neutron maps, and
+        the opacity the neutron maps. A control that would do nothing is
+        hidden, not greyed, so Raw shows none of them.
+        """
+        neutrons = getattr(self, "_neutrons", False)
+        data = self.dataset.currentIndex()
+        calibrated = not neutrons and data == 1
+        show = {self.row_element: (self.element, calibrated),
+                self.row_resolution: (self.resolution, calibrated),
+                self.row_cmap: (self.cmap, neutrons or data in (1, 2)),
+                self.row_opacity: (self.opacity, neutrons or data == 1)}
+        for row, (control, on) in show.items():
+            control.setEnabled(on)
+            row.setVisible(on)
 
     def set_data_dir_label(self, path):
         """Show the data folder compactly (middle-elided); the tooltip carries
@@ -771,6 +808,39 @@ _GLOBE_JS = """
     }
     return out;
   }
+  /* Keep the camera outside the Moon. Scroll zoom moves it toward the
+     look-at point with no floor, so it would pass through the surface and
+     show the inside of the far hemisphere. The camera's own distance limit
+     stops the wheel smoothly (set on the view: plotly's camera.distanceLimits
+     setter passes the pair as one argument); the relayout guard catches the
+     cases it cannot, a panned look-at point or a programmatic camera. The
+     floor follows the highest surface, so relief raises it. */
+  var R_TOP = 1737.4, MIN_DIST = WARA_MIN_DISTANCE;
+  function camFloor() {
+    var sc = gd._fullLayout.scene._scene;
+    return R_TOP * sc.dataScale[0] * MIN_DIST;
+  }
+  function limitZoom() {
+    try {
+      gd._fullLayout.scene._scene.glplot.camera.view
+        .setDistanceLimits(camFloor(), Infinity);
+    } catch (e) { /* scene not drawn yet */ }
+  }
+  var guarding = false;
+  function guardCamera() {
+    if (guarding) { return; }
+    var cam = gd._fullLayout.scene.camera, e = cam.eye;
+    var d = Math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z), f = camFloor();
+    if (!(d < f) || d === 0) { return; }
+    guarding = true;
+    var k = f / d;
+    Plotly.relayout(gd, {'scene.camera.eye': {x: e.x * k, y: e.y * k, z: e.z * k}})
+      .then(function () { guarding = false; }, function () { guarding = false; });
+  }
+  window.waraSetSurfaceTop = function (r) { R_TOP = r; limitZoom(); guardCamera(); };
+  gd.on('plotly_afterplot', limitZoom);
+  gd.on('plotly_relayout', guardCamera);
+  limitZoom();
   function lonlat(p) {
     var r = Math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
     var lat = Math.asin(p.z / r) * 180 / Math.PI;
@@ -930,7 +1000,12 @@ _GLOBE_JS = """
       }
       nx.push(rx); ny.push(ry); nz.push(rz);
     }
+    var emax = -Infinity;
+    for (var a = 0; a < e.length; a++) {
+      for (var b = 0; b < e[a].length; b++) { if (e[a][b] > emax) { emax = e[a][b]; } }
+    }
     Plotly.restyle(gd, {x: [nx], y: [ny], z: [nz]}, [0]).then(function () {
+      window.waraSetSurfaceTop(R + exag * Math.max(emax, 0));
       if (window._waraOverlay !== undefined) { window.waraSetOverlay(null); }
     });
   };
@@ -938,6 +1013,7 @@ _GLOBE_JS = """
     if (window._waraXYZ === undefined) { return; }
     Plotly.restyle(gd, {x: [window._waraXYZ.x], y: [window._waraXYZ.y],
       z: [window._waraXYZ.z]}, [0]).then(function () {
+      window.waraSetSurfaceTop(1737.4);
       if (window._waraOverlay !== undefined) { window.waraSetOverlay(null); }
     });
   };
@@ -1015,7 +1091,8 @@ def build_globe_html(n_lon, n_lat, graticule=True):
     html = plotly_html(fig)
     html = html.replace(
         "<body>", f"<body style='margin:0;background:{PLANET_PLOT_BG}'>", 1)
-    return html.replace("</body>", _GLOBE_JS + "</body>", 1)
+    js = _GLOBE_JS.replace("WARA_MIN_DISTANCE", repr(GLOBE_MIN_DISTANCE))
+    return html.replace("</body>", js + "</body>", 1)
 
 
 # ── 2D map page (equirectangular, native-resolution texture) ─────────────────
@@ -1264,6 +1341,7 @@ class PlanetaryController(QObject):
         self._days = []            # loaded LPGrsDay objects
         self._lat = self._lon = self._alt = self._spectra = None
         self._time64 = None        # per-record UTC timestamps (datetime64[s])
+        self._deadtime = None
         self._meta = None          # cached bundled orbit metadata (lazy)
         self._abundance = {}       # resolution deg -> parsed abundance table
         self._ns = {}              # (kind, phase, cadence) -> LPNsData
@@ -1296,11 +1374,8 @@ class PlanetaryController(QObject):
         o.cb_keep.toggled.connect(self._on_keep_toggled)
         o.btn_send.clicked.connect(self._send_to_spectrum)
         o.btn_clear_sel.clicked.connect(self._clear_selection)
-        # Detail is the one setting baked into the globe HTML — rebuild on
-        # change (the overlays are all redrawn by _on_globe_loaded).
-        o.detail.currentTextChanged.connect(
-            lambda *_: self._build_globe(force=True))
         o.cb_track.toggled.connect(self._toggle_track)
+        o.track_colour.currentIndexChanged.connect(self._on_track_colour_changed)
         o.cb_marks.toggled.connect(self._toggle_landmarks)
         o.btn_info.clicked.connect(self._show_mission_info)
         o.mission.currentIndexChanged.connect(self._on_mission_changed)
@@ -1359,7 +1434,7 @@ class PlanetaryController(QObject):
         view = self.page.ensure_web_view()
         if view is None or (self._globe_ready and not force):
             return
-        n_lon, n_lat = GLOBE_DETAIL[self.opts.detail.currentText()]
+        n_lon, n_lat = GLOBE_MESH
         self._globe_mesh = (n_lon, n_lat)
         grid = self.opts.cb_grid.isChecked()
         self._status("Building the Moon…")
@@ -1547,6 +1622,7 @@ class PlanetaryController(QObject):
         # mission's continuous-DOY convention).
         from wara.planetary.lp import records_utc64
         self._time64 = np.concatenate([records_utc64(d) for d in days])
+        self._deadtime = np.concatenate([d.deadtime for d in days])
         n = len(self._lat)
         d0, d1 = days[0].day, days[-1].day
         self._status(f"Loaded {len(days)} day(s), {d0} → {d1}: {n} records. "
@@ -1741,28 +1817,35 @@ class PlanetaryController(QObject):
 
     # -- orbit ground track ------------------------------------------------------
     @staticmethod
-    def _track_payload(lon, lat, alt, t64):
+    def _track_payload(lon, lat, alt, t64, kind="time", spectra=None,
+                       deadtime=None):
         """Orbit-path payload from ephemeris arrays.
 
-        Returns ``(x, y, z, color_days, hover_texts, title, n_total)``:
-        sub-spacecraft positions lifted just above the surface, colored by days
-        elapsed since the first point, subsampled to a floor of
+        Returns ``(x, y, z, color, hover_texts, title, n_total)``:
+        sub-spacecraft positions lifted just above the surface, colored by
+        *kind* (see :func:`wara.planetary.lp_mission.track_colour`; time
+        when *kind* needs data that is not given), subsampled to a floor of
         :data:`MIN_TRACK_POINTS`.
         """
+        from wara.planetary.lp_mission import track_colour
         from wara.planetary.moon import lonlat_to_xyz, R_MOON_KM
 
         n = len(lon)
         stride = max(1, n // MIN_TRACK_POINTS)  # keep >= MIN_TRACK_POINTS points
         idx = np.arange(0, n, stride)
         x, y, z = lonlat_to_xyz(lon[idx], lat[idx], R_MOON_KM * 1.004)
+        sub = {"t64": t64[idx], "altitude": alt[idx],
+               "spectra": None if spectra is None else spectra[idx],
+               "deadtime": None if deadtime is None else deadtime[idx]}
+        try:
+            color, title = track_colour(kind, **sub)
+        except ValueError:
+            color, title = track_colour("time", **sub)
         t = t64[idx]
-        t0 = t64.min()
-        color = (t - t0) / np.timedelta64(1, "D")
         stamps = np.datetime_as_string(t, unit="m")
         texts = [f"{ts.replace('T', ' ')} UTC · lon {lo:.1f}° lat {la:.1f}° · "
                  f"{al:.0f} km"
                  for ts, lo, la, al in zip(stamps, lon[idx], lat[idx], alt[idx])]
-        title = f"days since {np.datetime_as_string(t0, unit='D')}"
         return (np.round(x, 1).tolist(), np.round(y, 1).tolist(),
                 np.round(z, 1).tolist(), np.round(color, 4).tolist(), texts, title, n)
 
@@ -1770,7 +1853,8 @@ class PlanetaryController(QObject):
         """Orbit-path payload from the loaded records (without the trailing
         total count — kept for compatibility)."""
         return self._track_payload(self._lon, self._lat, self._alt,
-                                   self._time64)[:6]
+                                   self._time64, self.opts.track_colour.currentData(),
+                                   self._spectra, self._deadtime)[:6]
 
     def metadata(self):
         """The bundled whole-mission orbit metadata (lazy-loaded, cached), or
@@ -1788,6 +1872,10 @@ class PlanetaryController(QObject):
             self._js("waraClearTrack();")
             return
         self._draw_track()
+
+    def _on_track_colour_changed(self, *_):
+        if self.opts.cb_track.isChecked():
+            self._draw_track()
 
     def _on_track_filter_changed(self, *_):
         """Date/orbit controls changed: redraw the metadata-driven track."""
@@ -1821,6 +1909,7 @@ class PlanetaryController(QObject):
     def _draw_track(self):
         import json
 
+        kind = self.opts.track_colour.currentData()
         ns_data = self._ns_data if self.neutron_mode() else None
         if ns_data is not None and ns_data.time_doy is not None:
             # The NS carries its own whole-mission ephemeris: draw the track
@@ -1835,16 +1924,17 @@ class PlanetaryController(QObject):
                 return
             x, y, z, color, texts, title, n = self._track_payload(
                 ns_data.longitude[mask], ns_data.latitude[mask],
-                ns_data.altitude_km[mask], ns_data.utc64[mask])
+                ns_data.altitude_km[mask], ns_data.utc64[mask], kind)
             source = (f"{len(x)} of {int(np.count_nonzero(mask))} "
                       f"{ns_data.kind} accumulations")
             self._js(f"waraShowTrack({x}, {y}, {z}, {color}, "
                      f"{json.dumps(texts)}, {json.dumps(title)});")
-            self._status(f"Orbit path: {source}, colored by time.")
+            self._status(f"Orbit path: {source}, colored by {_colour_label(title)}.")
             return
         if self._time64 is not None:
             x, y, z, color, texts, title, n = self._track_payload(
-                self._lon, self._lat, self._alt, self._time64)
+                self._lon, self._lat, self._alt, self._time64, kind,
+                self._spectra, self._deadtime)
             source = f"{len(x)} of {n} loaded records"
         else:
             md = self.metadata()
@@ -1860,14 +1950,14 @@ class PlanetaryController(QObject):
                 return
             x, y, z, color, texts, title, n = self._track_payload(
                 md["lon"][mask], md["lat"][mask], md["alt_km"][mask],
-                md["utc"][mask])
+                md["utc"][mask], kind)
             d0 = np.datetime_as_string(md["utc"][mask].min(), unit="D")
             d1 = np.datetime_as_string(md["utc"][mask].max(), unit="D")
             source = (f"{len(x)} of {n} bundled-metadata points, "
                       f"{d0} → {d1}")
         self._js(f"waraShowTrack({x}, {y}, {z}, {color}, "
                  f"{json.dumps(texts)}, {json.dumps(title)});")
-        self._status(f"Orbit path: {source}, colored by time.")
+        self._status(f"Orbit path: {source}, colored by {_colour_label(title)}.")
 
     # -- mission info --------------------------------------------------------------
     def _show_mission_info(self):
@@ -1918,10 +2008,6 @@ class PlanetaryController(QObject):
         options panel shows one instrument's controls at a time."""
         neutrons = idx == 1
         self.opts.set_mission_mode(neutrons)
-        self.opts.cmap.setEnabled(
-            neutrons or self.opts.dataset.currentIndex() in (1, 2))
-        self.opts.opacity.setEnabled(
-            neutrons or self.opts.dataset.currentIndex() == 1)
         self._refresh_send_enabled()
         if neutrons:
             self._active = None      # the gamma selection is not neutron data
@@ -1938,10 +2024,7 @@ class PlanetaryController(QObject):
 
     def _on_dataset_changed(self, idx):
         abundance, elevation = idx == 1, idx == 2
-        self.opts.element.setEnabled(abundance)
-        self.opts.resolution.setEnabled(abundance)
-        self.opts.cmap.setEnabled(abundance or elevation)
-        self.opts.opacity.setEnabled(abundance)
+        self.opts.sync_map_controls()
         if self.neutron_mode():
             return          # the dataset combo belongs to the GRS workflow
         if abundance:
@@ -2371,8 +2454,7 @@ class PlanetaryController(QObject):
         self._run(job, done)
 
     def _mesh_axes(self):
-        n_lon, n_lat = self._globe_mesh or GLOBE_DETAIL[
-            self.opts.detail.currentText()]
+        n_lon, n_lat = self._globe_mesh or GLOBE_MESH
         return (np.linspace(-180.0, 180.0, n_lon),
                 np.linspace(-90.0, 90.0, n_lat))
 

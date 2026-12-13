@@ -192,3 +192,30 @@ def terrain_block(layer: LunarMap, relief: LunarMap, exaggeration=5.0,
     grid.point_data["value"] = layer.sample(lon_g, lat_g).ravel(order="F")
     grid.point_data["elevation"] = h.ravel(order="F")
     return grid
+
+
+def orbit_polydata(lon, lat, alt_km, values, t=None, max_gap_s=120.0,
+                   lift=1.0):
+    """The spacecraft path as poly-lines at its own altitude.
+
+    One point per record at radius ``R + lift * alt_km``; *values* become the
+    point scalars ``"value"``. The line is broken wherever consecutive
+    records are more than *max_gap_s* apart (needs *t*, days) or jump more
+    than 5 deg, so data gaps and the +/-180 seam are not bridged.
+    """
+    pv = _pv()
+    lon, lat = np.asarray(lon, float), np.asarray(lat, float)
+    pts = np.column_stack(lonlat_xyz(lon, lat,
+                                     R_MOON_KM + lift * np.asarray(alt_km, float)))
+    br = np.hypot(np.diff(lon), np.diff(lat)) > 5.0
+    if t is not None:
+        br |= np.diff(np.asarray(t, float)) * 86400.0 > max_gap_s
+    starts = np.r_[0, np.flatnonzero(br) + 1]
+    ends = np.r_[starts[1:], len(lon)]
+    cells = []
+    for a, b in zip(starts, ends):
+        if b - a >= 2:
+            cells += [b - a, *range(a, b)]
+    poly = pv.PolyData(pts, lines=np.array(cells, dtype=np.int64))
+    poly["value"] = np.asarray(values, float)
+    return poly
