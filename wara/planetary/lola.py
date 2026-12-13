@@ -24,15 +24,28 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from .lp import LP_DATA_DIR, _USER_AGENT
+from .lp import _USER_AGENT, LP_DATA_DIR
 
 LOLA_BASE_URL = (
     "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/"
     "data/lola_gdr/cylindrical/img/"
 )
 
-# Global cylindrical DEMs offered (pixels per degree -> approx download size).
-LOLA_RESOLUTIONS = (4, 16)
+# Global cylindrical DEMs offered (pixels per degree): 4 (2 MB), 16 (33 MB),
+# 64 (531 MB) and 128 (2.1 GB). The last two are "heavy": they download to the
+# data drive (:func:`wara.planetary.datadir.data_root`), not the package.
+LOLA_RESOLUTIONS = (4, 16, 64, 128)
+HEAVY_PPD = 64
+
+
+def lola_dir(ppd, data_dir=None):
+    """Where a DEM of *ppd* lives: *data_dir*, else package or data drive."""
+    if data_dir is not None:
+        return Path(data_dir)
+    if ppd >= HEAVY_PPD:
+        from .datadir import data_root
+        return data_root("lola")
+    return LP_DATA_DIR
 
 
 def lola_filename(ppd=4, ext="img"):
@@ -42,10 +55,10 @@ def lola_filename(ppd=4, ext="img"):
     return f"ldem_{ppd}.{ext}"
 
 
-def download_lola_dem(ppd=4, data_dir=LP_DATA_DIR, timeout=120.0):
+def download_lola_dem(ppd=4, data_dir=None, timeout=120.0):
     """Fetch one LOLA DEM (.img raster + .lbl label) into ``data_dir``.
     Cached: nothing is re-downloaded. Returns the local .img path."""
-    data_dir = Path(data_dir)
+    data_dir = lola_dir(ppd, data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     for ext in ("lbl", "img"):
         dest = data_dir / lola_filename(ppd, ext)
@@ -71,7 +84,7 @@ def _label_value(text, key):
     return m.group(1)
 
 
-def read_lola_dem(ppd=4, data_dir=LP_DATA_DIR):
+def read_lola_dem(ppd=4, data_dir=None):
     """Read a downloaded LOLA DEM into ``{"elev_km": 2D array, "ppd": ppd}``.
 
     ``elev_km`` has shape ``(180*ppd, 360*ppd)`` with row 0 at +90 latitude
@@ -79,7 +92,7 @@ def read_lola_dem(ppd=4, data_dir=LP_DATA_DIR):
     the 1737.4 km reference sphere. Raster geometry and scaling are taken
     from the .lbl label.
     """
-    data_dir = Path(data_dir)
+    data_dir = lola_dir(ppd, data_dir)
     label = (data_dir / lola_filename(ppd, "lbl")).read_text(errors="replace")
     lines = int(_label_value(label, "LINES"))
     samples = int(_label_value(label, "LINE_SAMPLES"))
@@ -110,3 +123,45 @@ def elevation_grid(dem, lon_axis, lat_axis):
     col = np.clip((lon / 360.0 * w).astype(int), 0, w - 1)
     row = np.clip(((90.0 - lat) / 180.0 * h).astype(int), 0, h - 1)
     return elev[np.ix_(row, col)]
+
+
+def lola_map(ppd=4, lat=(-90.0, 90.0), lon=(-180.0, 180.0), data_dir=None,
+             download=True):
+    """LOLA elevation (km above 1737.4 km) as a :class:`LunarMap`.
+
+    *lat*/*lon* crop a window (snapped outward to whole pixels) read through a
+    memory map, so a 2 GB 128-ppd DEM never has to sit in memory whole. The
+    window may not cross the -180/180 seam.
+    """
+    from .lunarmap import LunarMap
+
+    data_dir = lola_dir(ppd, data_dir)
+    img = data_dir / lola_filename(ppd, "img")
+    if not img.exists():
+        if not download:
+            raise FileNotFoundError(img)
+        download_lola_dem(ppd, data_dir)
+    label = (data_dir / lola_filename(ppd, "lbl")).read_text(errors="replace")
+    lines = int(_label_value(label, "LINES"))
+    samples = int(_label_value(label, "LINE_SAMPLES"))
+    scale = float(_label_value(label, "SCALING_FACTOR"))
+    raw = np.memmap(img, dtype="<i2", mode="r", shape=(lines, samples))
+    step = 1.0 / ppd
+    r0 = int(np.floor((90.0 - lat[1]) * ppd))
+    r1 = int(np.ceil((90.0 - lat[0]) * ppd))
+    # The raster starts at 0 E: put the window's columns in 0..360 order.
+    c0 = int(np.floor(((lon[0] + 360.0) % 360.0) * ppd))
+    width = int(np.ceil((lon[1] - lon[0]) * ppd))
+    cols = (c0 + np.arange(width)) % samples
+    block = np.asarray(raw[r0:r1][:, cols], dtype=np.float32) * (scale / 1000.0)
+    lat_edges = 90.0 - np.arange(r1, r0 - 1, -1) * step
+    lon_w = c0 * step
+    lon_w = lon_w - 360.0 if lon_w >= 180.0 else lon_w
+    lon_edges = lon_w + np.arange(width + 1) * step
+    if lon_edges[-1] > 180.0 + 1e-9:
+        raise ValueError("the window crosses the 180 deg seam; split it")
+    return LunarMap.from_raster(
+        block[::-1], lat_edges, lon_edges, name=f"LOLA elevation ({ppd} ppd)",
+        unit="km", source=LOLA_BASE_URL + img.name,
+        citation="Smith et al. (2010); LRO LOLA GDR",
+        meta={"ppd": ppd})

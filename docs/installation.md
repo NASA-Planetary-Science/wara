@@ -26,6 +26,17 @@ isolated from the rest of your system:
     pip install -e .
 ```
 
+## Optional extras
+
+Two features need packages the core install leaves out:
+
+```bash
+pip install -e ".[lunar]"   # LP-GRS Level-1 spectra (cdflib)
+pip install -e ".[3d]"      # 3D lunar globes and terrain (PyVista)
+```
+
+Without them the rest of [Lunar maps](lunar_maps.md) works as usual.
+
 ## Verifying the installation
 
 Once installed, the `wara` command is available on your `PATH`:

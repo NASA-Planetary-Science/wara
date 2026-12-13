@@ -29,6 +29,7 @@ with an emphasis on neutron-induced gamma ray emission.
    resolution
    api
    pixie_trace_analysis
+   lunar_maps
    gui
 
 .. toctree::

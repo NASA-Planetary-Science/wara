@@ -238,10 +238,17 @@ class LPGrsDay:
     deadtime: np.ndarray       # fractional deadtime
     overload: np.ndarray       # overload counter
     temperature: np.ndarray    # GRS detector temperature (deg C)
-    time_doy: np.ndarray       # Earth-received time as fractional day-of-year
+    time_doy: np.ndarray       # Earth-received time, fractional day of 1998
+                               # continued through 1999 (1999-001 is 366)
     altitude_km: np.ndarray    # spacecraft altitude above the surface
     latitude: np.ndarray       # sub-spacecraft latitude, deg
     longitude: np.ndarray      # sub-spacecraft longitude, deg east in [-180, 180)
+    #: False when the archive's "Rejected Spectrum" is not a rejected
+    #: spectrum. In the PDS4 RDR it is a byte-for-byte copy of the accepted
+    #: one on 509 of the 512 days, and within 5 % of it on the other three;
+    #: a real one (the Level-1 binned product) holds ~18 % of the accepted
+    #: counts. Use the Level-1 rejected spectra instead.
+    rejected_valid: bool = True
 
     @property
     def n_records(self):
@@ -301,6 +308,21 @@ _FIELD_MAP = {
 }
 
 
+def rejected_is_real(accepted, rejected, max_ratio=0.5):
+    """Whether *rejected* looks like an anticoincidence-rejected spectrum.
+
+    A real one carries ~18 % of the accepted counts (0.14-0.54 by energy,
+    LP Level 1); a copy carries ~100 %. Decided on the median per-record
+    ratio of totals.
+    """
+    acc = np.asarray(accepted, float).sum(axis=-1)
+    rej = np.asarray(rejected, float).sum(axis=-1)
+    ok = acc > 0
+    if not ok.any():
+        return False
+    return bool(np.median(rej[ok] / acc[ok]) < max_ratio)
+
+
 def read_grs_day(xml_path):
     """Read one downloaded LP-GRS product into an :class:`LPGrsDay`.
 
@@ -329,6 +351,8 @@ def read_grs_day(xml_path):
             )
         fields[attr] = np.asarray(data[raw_name])
     fields["longitude"] = wrap_lon(fields["longitude"])
+    fields["rejected_valid"] = rejected_is_real(fields["spectra"],
+                                                fields["rejected"])
 
     m = _STEM_RE.match(xml_path.stem)
     day = doy_to_date(*map(int, m.groups())) if m else None

@@ -435,6 +435,9 @@ def test_read_real_product():
     assert day.day == date(1998, 1, 16)
     assert day.spectra.shape == (day.n_records, 512)
     assert day.rejected.shape == day.spectra.shape
+    # The PDS4 archive's "Rejected Spectrum" repeats the accepted bytes on
+    # this day (and on 508 others); the reader says so.
+    assert not day.rejected_valid
     for attr in ("deadtime", "overload", "temperature", "time_doy",
                  "altitude_km", "latitude", "longitude"):
         assert getattr(day, attr).shape == (day.n_records,)
@@ -449,3 +452,11 @@ def test_read_real_product():
     assert 0 < n_sel < day.n_records
     assert spectrum.shape == (512,)
     assert spectrum.sum() > 0
+
+
+def test_rejected_is_real_tells_a_copy_from_an_anticoincidence_spectrum():
+    from wara.planetary.lp import rejected_is_real
+    acc = np.full((5, 512), 10.0)
+    assert not rejected_is_real(acc, acc.copy())           # the archive's copy
+    assert not rejected_is_real(acc, 0.97 * acc)           # the three odd days
+    assert rejected_is_real(acc, 0.18 * acc)               # Level-1-like

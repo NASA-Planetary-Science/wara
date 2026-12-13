@@ -11,6 +11,11 @@ spectra by date, (lat, lon), altitude, ... (:mod:`wara.planetary.lp`).
 Step 3: the derived maps that go with them — elemental abundances
 (:mod:`wara.planetary.abundance`), LOLA topography (:mod:`wara.planetary.lola`),
 and the LP-NS neutron counts (:mod:`wara.planetary.ns`).
+Step 4: one map type for every lunar dataset, :class:`LunarMap`
+(:mod:`wara.planetary.lunarmap`), with readers for the LP reduced products,
+LP Level-1 spectra, Kaguya GRS, the LP/Kaguya crustal field, Diviner and M3,
+2D map views (:mod:`wara.planetary.mapplot`) and, with PyVista installed,
+3D globes and terrain (:mod:`wara.planetary.render3d`, imported on use).
 """
 from .abundance import (
     ABUNDANCE_ELEMENTS,
@@ -20,13 +25,23 @@ from .abundance import (
     download_abundance,
     read_abundance,
 )
+from .datadir import data_root
+from .diviner import diurnal_maps, download_gcp, local_time_curve, tbol_cube
+from .kaguya import KAGUYA_PRODUCTS, download_kaguya, read_kaguya
 from .lola import (
     LOLA_BASE_URL,
     LOLA_RESOLUTIONS,
     download_lola_dem,
     elevation_grid,
+    lola_map,
     read_lola_dem,
 )
+from .lp_level1 import read_level1_rates, read_level1_spectra
+from .lp_mag import read_crustal_field, read_lp_mag, read_lp_mag_vector
+from .lp_special import LP_SPECIAL, read_fast_spectra, read_special
+from .lunarmap import LunarMap
+from .m3 import download_strip, grid_points, open_envi, search_m3, strip_points
+from .mapplot import gallery, plot_map, scatter_compare
 from .lp import (
     LP_DATA_DIR,
     LP_DOCUMENTS,
@@ -88,6 +103,32 @@ __all__ = [
     "download_lola_dem",
     "elevation_grid",
     "read_lola_dem",
+    "lola_map",
+    "data_root",
+    "LunarMap",
+    "LP_SPECIAL",
+    "read_special",
+    "read_fast_spectra",
+    "read_level1_rates",
+    "read_level1_spectra",
+    "KAGUYA_PRODUCTS",
+    "download_kaguya",
+    "read_kaguya",
+    "read_lp_mag",
+    "read_lp_mag_vector",
+    "read_crustal_field",
+    "download_gcp",
+    "tbol_cube",
+    "diurnal_maps",
+    "local_time_curve",
+    "search_m3",
+    "download_strip",
+    "open_envi",
+    "strip_points",
+    "grid_points",
+    "plot_map",
+    "gallery",
+    "scatter_compare",
     "LP_DATA_DIR",
     "LP_DOCUMENTS",
     "LP_GRS_BASE_URL",
