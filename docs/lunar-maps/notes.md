@@ -1,0 +1,709 @@
+# Lunar Prospector compositional maps from first principles — lab notes
+
+Working notes toward an article or proposal. Plan: `docs/lunar-maps-plan.md`. Entries are
+dated and in the past tense; figures live in `docs/lunar-maps/figures/` and are made by the
+scripts in `analysis/lunar/`. The figures are not tracked in git: `analysis/lunar/reproduce.py`
+rebuilds every one from the data on the data drive.
+
+## Abstract
+
+*(written last)*
+
+## 1. Introduction
+
+*(motivation, prior work: Lawrence et al. 1998–2003, Prettyman et al. 2006, Shkuratov et al.
+2005, Wilson et al. 2018; what is new here)*
+
+## 2. Data
+
+Provenance table: product, PDS ID/DOI or DARTS ID, URL, date fetched, size, SHA-256, local
+path, reader.
+
+SHA-256 checksums for every file are in `docs/lunar-maps/provenance/<set>.sha256`
+(sha256sum format), written by `analysis/lunar/provenance.py`. `pkg` is the wara package's
+data folder `wara/planetary/data/`, and `F:` is `F:/Data-LBL/lunar/`. The data drive is the
+one `wara.planetary.data_root()` picks; see §0 of the plan.
+
+| Product | ID | URL (base) | Fetched | Size | Manifest | Path | Reader (`wara.planetary`) |
+|---|---|---|---|---|---|---|---|
+| LP reduced "special" products (24) | LP-GRS/NS reduced | pds-geosciences.wustl.edu/missions/lunarp/reduced/ | 2026-12-13 | 55.1 MB | `lp_special` | pkg/lp_special | `read_special`, `read_fast_spectra` |
+| LP Level-1 GRS/NS binned spectra and rates (CDF), high1/high2/low, with SIS/IDD | LP Level 1 | pds-geosciences.wustl.edu/missions/lunarp/level1/ | 2026-12-13 | 45.0 MB | `lp_level1` | pkg/lp_level1 | `read_level1_spectra`, `read_level1_rates` |
+| LP Level-5 abundances (Prettyman 2006), LP-NS series, LOLA 4 and 16 ppd, the first LP-GRS RDR days | various | (earlier wara work; LOLA 16 ppd added 2026-12-13) | ≤ 2026-12-13 | 240.0 MB | `package_top` | pkg | `read_abundance`, `read_ns`, `lola_map` |
+| Kaguya GRS nuclide maps (K, Th, U, Ca) | `sln-l-grs-5-nuclide-map-v1.0` | data.darts.isas.jaxa.jp/pub/pds3/ | 2026-12-13 | 1.8 MB with the row below | `kaguya` | pkg/kaguya | `read_kaguya("nuclide_*")` |
+| Kaguya GRS line-intensity maps (10 elements) | `sln-l-grs-5-gamma-ray-map-v1.0` | as above | 2026-12-13 | (above) | `kaguya` | pkg/kaguya | `read_kaguya("intensity_*")` |
+| LP MAG surface field, 37 km, 0.25° (E, N, R, total; 8 strips) | `LP-L-MAG-5-SURFACE-FIELD-MAP-V1.0` | pds-ppi.igpp.ucla.edu/data/LP-L-MAG-5-SURFACE-FIELD-MAP-V1.0/DATA/ | 2026-12-13 | 216.7 MB with the row below | `lp_mag` | F:/lp_mag | `read_lp_mag` |
+| LP + Kaguya crustal field at 30 km, 65°S–65°N (Hood et al. 2021) | `lunar_crust_magnetic.field_map` | pds-ppi.igpp.ucla.edu/data/lunar_crust_magnetic.field_map/data/ | 2026-12-13 | (above) | `lp_mag` | F:/lp_mag | `read_crustal_field` |
+| M3 L2 reflectance + L1B LOC/OBS, strip M3G20090113T183344 (Reiner Gamma) | CH1M3_0004 (L2), CH1M3_0003 (L1B) | PDS Imaging, located through ODE REST (oderest.rsl.wustl.edu) | 2026-12-13 | 1481 MB | `m3` | F:/m3 | `search_m3`, `open_envi`, `strip_points` |
+| Diviner global cumulative products (18 latitude bands) | `lro_diviner_derived1`, `data_derived_gcp` | pds-geosciences.wustl.edu/lro/urn-nasa-pds-lro_diviner_derived1/data_derived_gcp/ | 2026-12-13 | 2811.9 MB | `diviner` | F:/diviner_gcp | `tbol_cube`, `diurnal_maps` |
+| LP-GRS Level-3 RDR, full mission (512 days, 1024 files) | LP-GRS RDR | wara `LP_GRS_BASE_URL` | 2026-12-13 | 5169.4 MB | `lp_grs_rdr` | F:/lp_grs_rdr | `read_grs_day` |
+| LOLA LDEM 64 ppd | LOLA GDR | wara `LOLA_BASE_URL` | 2026-12-13 | 530.8 MB | `lola_heavy` | F:/lola | `lola_map(64)` |
+
+## 3. Methods
+
+### 3.1 Data reduction of the LP-GRS 32-s spectra
+
+*Input.* We use the corrected time series, LP-L-GRS-3-RDR (Lawrence et al. 2004): 512
+daily products from 1998-01-16 to 1999-07-31, holding 1,252,234 accepted spectra.
+Each spectrum covers 512 channels over 32 s, on one linear energy scale,
+E = 0.013962 + 0.0177947·ch MeV.
+
+*Mission cache.* The products are read once into a single array of the whole
+mission. The 2.6 GB float32 spectra are memory-mapped, and a per-record table holds
+time, sub-spacecraft position, altitude, dead time, overload, temperature and day.
+Every later step streams the array in chunks of 2×10⁵ records. Pixel and day sums are
+one sparse group-by-record product per chunk (`wara.planetary.lp_mission`).
+
+*Periods.* We split the mission into the team's three periods:
+- **high1:** before the spin-axis flip, which falls in the data gap of t = 277.67–279.67
+  d (t = days since 1998-01-01 00:00);
+- **high2:** from the flip to the orbit-lowering burn, which falls in an 11-minute gap
+  at t = 352.798–352.806 d (78 km before it, 55 km after);
+- **low:** after the burn.
+
+Lawrence et al. (2004, Table 5) count days from 1 on 1 January, so their times are
+t + 1. On their clock both cuts fall inside their gaps:
+- the flip cut is inside their 2-day FLIP data set;
+- the lowering cut is between HIGH2 (to 353.799) and LOW1 (from 353.806).
+
+The RDR holds none of their FLIP or LEONID records. LEONID is 4 days in mid-HIGH2 when
+the spin axis was off the ecliptic. The RDR also has only 79 records inside their 15
+moderate-proton-event windows (Table 4), all at the edge of one window. Our "low" is
+their LOW1 (40.6 km mean) plus LOW2 (30.2 km).
+
+Each period holds 602,028, 159,213 and 490,993 records respectively.
+
+*What the RDR already carries.* The RDR label says it is corrected for GCR
+variation, gain, orientation and altitude, and that bad data are removed. The paper
+that describes it (Lawrence et al. 2004) was not available during phase A. We tested
+each correction on the data, then checked the results against the paper once we had
+it:
+
+1. *Gain.* Daily centroids of the 0.511, 1.46, 2.61, 6.13 and 7.63 MeV features, on a
+   linear background, are stable to 0.4, 3.0, 5.5, 3.3 and 16 keV (1σ, day to day)
+   over the 19 months. That is a fraction of one 17.8-keV channel, with no steps at
+   the ten HV changes (fig. A02). Only the first ~15 days of the Th 2.61 MeV centroid
+   sit up to +20 keV high. **Carried.**
+
+   The paper anchors the gain to two lines on 16 January 1998: 0.478 MeV from the
+   neutron-coincidence spectrum, and 6.129 MeV at channel 344.54. Its scale is
+   E = 0.0026 + 0.0178·ch MeV; the PDS label's is E = 0.013962 + 0.0177947·ch. In the
+   summed high1 spectrum the 6.13 MeV line sits at channel 344.44, so the gain anchor
+   holds.
+
+   Neither linear scale places every line, which suggests BGO non-linearity:
+   - the paper's scale puts 6.13 MeV at 6.134 MeV, closer than the label's 6.143;
+   - the K, Th and Fe lines read 15–40 keV low on either scale.
+
+   The two scales differ by about 11 keV, under one channel, so the windows are
+   unaffected. We keep the label's scale.
+2. *Solar energetic particles.* No record falls inside the Level-1 SEP windows.
+   **Carried.**
+3. *GCR.* The polar (|lat| > 80°) 6.13 MeV rate varies by 0.7–1.0 %
+   (1σ) from day to day. It stays at 92.9–93.3 counts/32 s through 1998 and 91.5
+   through 1999, during the rise to solar maximum (fig. A03). **Carried.**
+
+   The team's monitor is the same line poleward of 85°N only, smoothed over 3 h and
+   normalised to 16 January 1998. It correlates with the South Pole neutron monitor,
+   R = 0.911.
+4. *Altitude.* Equatorial window rates do not change with altitude, within 15–60 km or
+   within 80–120 km. Raw counts would follow the Moon's solid angle, −0.3 %/km
+   (fig. A04a). **Carried.**
+
+   The paper's correction (its eq. 6) is
+   S_corr = [S − (1 − Ω₀) S_cruise] / Ω₀, with Ω₀ = Ω(h)/Ω(100 km).
+   It assumes that the rate above the cruise spectrum scales with the Moon's solid
+   angle. It is exact for any background linear in Ω whose free-space limit is the
+   cruise spectrum. That includes the spacecraft's own cosmic-ray background,
+   which drops as the Moon blocks more of the sky.
+5. *Orientation.* **Not carried** (below). The paper confirms this: its "latitude
+   correction" was applied only to a subset used for the energy-band Th and Fe analyses
+   (sec. 3.3.5). That correction is a 4th-order polynomial in sin(lat), fitted to the
+   10th percentile of the rate and normalised to the equator, so it includes the even
+   part.
+
+*Orientation response, measured from the spin flip.*
+- **Geometry.** LP spun about an axis near the ecliptic normal, so in the polar orbit
+  the angle between nadir and the spin axis follows latitude. The count rate is
+  therefore S(lat, lon)·r(lat, E). The flip of 1998-10-06 reversed the axis, so after
+  it r(lat) became r(−lat).
+- **Physical cause** (Lawrence et al. 2004, sec. 3.3.5). With the axis to ecliptic north
+  (high1), gamma rays from northern latitudes cross the thick part of the
+  anticoincidence shield and read low. From the south they pass only the
+  photomultiplier end and read high. The paper says simulations and pre-flight
+  calibration confirm this. Our fit gives the same sign: 0.968 at 75°N and 1.033 at
+  75°S at 2.6 MeV.
+- **Measurement.** At the same 5° pixel, ln(high1/high2) = ln r(lat) − ln r(−lat).
+  This is twice the odd part of ln r, with the surface cancelled exactly. We fit it
+  per pixel in 14 energy bands (0.3–8.5 MeV), with a 6th-order polynomial in sin(lat)
+  weighted by Poisson counts, and keep the odd terms.
+- **Low phase.** It flew after the flip. Its odd part is the odd part of
+  ln(low/high1) plus high1's own.
+- **Even part.** It cannot be separated from latitude trends in composition in this
+  way, so we set it to zero. The team's Th/K polynomial has about 2 % at the poles.
+
+The response at 75° rises from ±3 % at 0.5 MeV to ±4.5 % at 6–8 MeV (fig. A06). The
+team's latitude polynomials for the Th and K products bracket ours: a smaller
+asymmetry in high1, a larger one in high2. Our method gives the flip-symmetric
+average by construction. Applying the correction:
+- the north–south gradient between periods disappears (fig. A07);
+- per-pixel agreement of high2 with high1 improves from 6–10σ (SD of the residual
+  over the combined error) to 1.3–1.8σ in the K, Th, O and 7–8.5 MeV windows
+  (fig. A08).
+
+The remaining excess is about 0.6 % per pixel, the size of the day-to-day scatter of
+the GCR monitor. Below 1 MeV the periods still disagree at 4.5σ.
+
+*Reproducing Level 1.* We bin our RDR into the Level-1 pixels and compare one window
+at a time. The two products differ by one scale factor per period: 0.954 (high1),
+0.954 (high2) and 0.858 (low). Within a period the factor does not depend on energy
+between 0.3 and 8.5 MeV, apart from the overflow spill of §Phase 0.
+
+With that factor applied, our K, Th and O window rates reproduce Level 1 within
+statistics in both high periods:
+
+| Window | high1 residual SD (σ) | high2 residual SD (σ) |
+|---|---|---|
+| K | 1.28 | 0.78 |
+| Th | 1.01 | 0.59 |
+| O | 0.64 | 0.41 |
+
+The products share most of their counts, so an SD below 1 is expected (fig. A05).
+
+The low period agrees only to 1.5–2.0σ. Level 1 holds 3 % (high) and 9 % (low) more
+records than the RDR, and our bad-data selection cannot be matched to the team's
+without their record list. No per-record factor tried closes the gap: dead time
+raised to the powers −1, 1 and 2, and a second height correction.
+
+The Level-1 Th/K product is the spectra product's window times a 6th-order polynomial
+in sin(lat), to 0.13–0.38 % (high) and 0.75 % (low). This polynomial is the team's
+orientation correction. Its north–south asymmetry reverses with the flip.
+### 3.2 Forward model: GCR cascade, orbit transport, BGO with anticoincidence
+### 3.3 Regolith temperature from Diviner
+### 3.4 Composition emulator
+### 3.5 Th and K by peak analysis
+### 3.6 Neutron-derived Sm+Gd, H, mean atomic mass
+### 3.7 Full spectral unmixing
+### 3.8 Low-altitude deconvolution with LOLA terrain
+### 3.9 Fusion: Kaguya GRS, M3, LP magnetometer
+
+## 4. Results
+
+## 5. Validation
+
+## 6. Discussion
+
+## 7. References
+
+- Lawrence, D. J., et al. (2004), Gamma-ray measurements from Lunar Prospector: Time series
+  data, *J. Geophys. Res.*, 109, E07S05, doi:10.1029/2003JE002206. The RDR's reduction:
+  dead time, gain, GCR, solid angle (eq. 6), data sets and gaps (Tables 4–5), and the
+  latitude correction (sec. 3.3.5). Local copy: `docs/Planetary Nuclear Spectroscopy/Lunar
+  prospector/`.
+
+## Log
+
+### 2026-12-13 — Planning
+
+- Surveyed what existed. wara read the LP-GRS Level-3 RDR, the LP-NS time series, the
+  Prettyman et al. (2006) Level-5 abundances and LOLA at 4 ppd. mcstudio modelled the chain
+  from galactic cosmic rays through the regolith to orbit and into the four LP sensors, all
+  in MCNP 6.2 with ENDF/B-VII.1. Against flight data, that model got epithermal rates within
+  3–6 %, thermal within ~10 % and fast rates 1.9× high. One composition at 2×10⁵ cosmic
+  rays took about 9 min on 32 cores.
+- Identified the archives:
+  - the PDS Geosciences LP "reduced/special" products: 0.5° Th, FeO and H; 2° Sm, Ti and K;
+    5° oxides; neutron maps; fast-neutron spectra;
+  - the LP Level-1 CDF count-rate maps;
+  - the DARTS Kaguya GRS nuclide maps (K, Th, U, Ca), line-intensity maps (10 elements,
+    no background correction) and summed spectra;
+  - the LP magnetometer surface-field maps (`LP-L-MAG-5-SURFACE-FIELD-MAP-V1.0`, 37 km,
+    0.25°).
+- Decisions:
+  - M3 data is used as measured, with no synthetic Psyche-band camera.
+  - Diviner provides regolith temperature.
+  - The LP magnetometer stands in for Psyche's fluxgate gradiometer (Weiss et al. 2023).
+  - Heavy data goes on the D: or F: drive, whichever has more free space.
+  - Dependencies are optional extras.
+  - wara owns `LunarMap`.
+
+### 2026-12-13 — Phase 0: data in hand, one map type, first looks
+
+**What was built.** Everything below lives in `wara.planetary` (branch `lunar-maps`).
+
+- Tests: `tests/test_planetary_lunarmap.py` and `tests/test_planetary_lunar_readers.py`,
+  22 tests, offline, each run on a small synthetic file written in its archive's real
+  format.
+- Example: `examples/planetary/example_lunar_maps.py`. Docs page: `docs/lunar_maps.md`.
+- Figure scripts: `analysis/lunar/phase0_figures.py`, `phase0_m3.py` and `phase0_3d.py`.
+  Their output goes to `docs/lunar-maps/figures/phase0/`.
+
+The components:
+
+- *`LunarMap`* (`lunarmap.py`) is one type for both regular rasters and LP's equal-area pixel
+  tables.
+  - It stores longitude −180…180 E and rasters south-up. Each map carries sigma, its
+    footprint (km), the source URL and the citation.
+  - Point lookup uses per-latitude-band pixel indices.
+  - `to_raster` gives an area-weighted block mean for integer factors, and centre sampling
+    otherwise. `to_pixels` averages over a grid 8× finer.
+  - `smoothed(fwhm_km)` is a Gaussian of fixed ground width. It widens as 1/cos(lat) in
+    longitude and is applied as a normalised convolution, so NaNs do not spread.
+  - `compare` returns an area-weighted linear fit, r and the rms difference.
+  - Exact spherical cell areas sum to 4πR² (tested).
+- *Data root* (`datadir.py`). If `$WARA_LUNAR_DATA` is set, it is used. Otherwise the root
+  is whichever of `data-path.txt`'s entries, `D:/Data-LBL` and `F:/Data-LBL` has the most
+  free space. On this machine that is F: (880 GB free, no D:).
+- *Readers*:
+  - `lp_special.py`: the 24 reduced products. IDL overflow fields (`*****`) are read as
+    NaN, and Rn/Po's 0…360 longitudes are wrapped.
+  - `lp_level1.py`: the CDF binned spectra and the team's Th/K/neutron rates. The spectra
+    are 1790 pixels × 512 channels, accepted and rejected, each with σ. Needs `cdflib`,
+    which is optional.
+  - `pds3.py`: a generic PDS3 label and image reader.
+  - `kaguya.py`: the DARTS GRS maps.
+  - `lp_mag.py`: the LP MAG 37-km map and the LP+Kaguya 30-km map.
+  - `diviner.py`: builds the GCP tables into a tbol cube of 96 local times × 360 × 720.
+    Local-time gaps of 3 h or less are filled periodically; longer gaps stay NaN.
+  - `m3.py`: ODE REST search, strip download, a memory-mapped ENVI BIL reader, and point and
+    grid extraction from the LOC backplane.
+  - `lola.lola_map(ppd, lat, lon)`: windows any LOLA resolution through a memory map.
+- *Views*:
+  - `mapplot.py`: `plot_map` in equirectangular, Mollweide and both polar projections.
+    The LOLA hillshade is drawn on its own grid, and `hillshade` takes a per-row cell
+    width because cells narrow as cos(lat). Also `gallery` and `scatter_compare`.
+  - `render3d.py` (PyVista, optional): globes on LOLA relief with vertical exaggeration
+    and one sun light, crustal-field arrows in local east/north/up, and regional terrain
+    blocks. Renders are off screen.
+- Packaging: optional extras `wara[lunar]` (cdflib) and `wara[3d]` (pyvista).
+  `import wara.planetary` loads neither.
+
+**Findings.**
+
+1. *The LP special products read cleanly* (figs. 01–08).
+   - Neutron rates: thermal 285–822, epithermal 531–616 and fast 376–500 counts/32 s.
+   - Th is 0.32–12.9 ppm and FeO 2.6–26.6 wt% at 0.5°.
+   - Ti at 5° and 2° is clipped at zero over the highlands.
+   - Sm needs zeros treated as missing (634 pixels). Its minimum, −4 ppm, is noise.
+   - H contains negative values.
+   - At 0.5°, Th follows the Procellarum KREEP Terrane and FeO follows the maria, as
+     published (fig. 04).
+2. *Kaguya's offset sign.* The nuclide labels say `true = stored × scale − offset`, and the
+   data agree. With `+` the highland Th floor would sit at 1.9 ppm, which is impossible;
+   with `−` it is ≈0 (fig. 12).
+3. *LP and Kaguya disagree in gain, not in pattern* (figs. 13–14). The fit is
+   Kaguya = a·LP + b, on LP's own 2° pixels:
+
+   | Element | a | b | r |
+   |---|---|---|---|
+   | Th | 0.699 | −0.46 ppm | 0.970 |
+   | K | 0.644 | +325 ppm | 0.912 |
+   | U (5°) | 0.514 | +0.23 ppm | 0.928 |
+
+   With LP 0.5° Th averaged onto the same pixels, Th gives a = 0.687 and r = 0.967. Kaguya
+   is about 30 % low at the KREEP end, and either calibration could be the cause. Testing
+   this is a direct target for phase G, which cross-calibrates both instruments through
+   our own forward model.
+4. *LP-GRS Level 1 can be reproduced from its own spectra* (figs. 40–42). We summed the
+   binned accepted spectra over channels whose centre lies in [lo, hi). The medians of our
+   sum divided by the team's rate are:
+
+   | Window | high1 | high2 | low |
+   |---|---|---|---|
+   | Th 2.4–2.8 MeV | 1.022 | 1.000 | 1.001 |
+   | K 1.3–1.5 MeV | 0.953 | 0.931 | 0.936 |
+
+   The scatter falls on two branches: the team's latitude polynomial, applied after
+   binning. Changing the channel-edge convention does not close the K gap. Weighting
+   channels by overlap brings K to 0.95–0.97 but pushes Th to 1.02–1.05.
+   **Open item for phase 1.2:** reproduce the team's K rate exactly, which needs both the
+   window edges and the latitude correction.
+
+   In the terrane spectra (fig. 42), the 2.61 MeV Th peak stands out only in Procellarum,
+   and K 1.46 MeV is strongest there. O 6.13, C 4.44, Fe 7.6 and the 511 keV line appear in
+   all three terranes. Fig. 42 is now drawn from despiked spectra.
+
+   *Single-channel "lines" in Level 1 (fig. 43).* The first version of fig. 42 showed sharp
+   features in the highland spectrum at 7.04 and 7.79 MeV, and one at 2.65 MeV in the
+   rejected spectrum. Each was 1–2 channels wide. No gamma-ray line can look like that:
+   BGO's resolution spreads a 7 MeV line over ~15 channels (≈ 250 keV).
+
+   All three come from one Level-1 pixel, #850 (5°S, 157.5°E), which holds 226 spectra.
+   - The CDF attributes say the archive's second column is "[mean, std deviation]": the
+     spread of the 32-s spectra in the bin, not the error of their mean. For a clean
+     channel, σ/√mean is 0.8–1.3 (Poisson plus gain drift).
+   - In the spiked channels it is 60–140. That is what one 32-s spectrum carrying ≈ X
+     counts in 1–2 channels would produce, since σ ≈ X/√n. Here X ≈ 4,300 counts at
+     7.04 MeV, ≈ 19,700 at 7.79 MeV and ≈ 11,600 in the rejected spectrum at 2.65 MeV.
+     A whole real spectrum totals ≈ 6,000.
+   - The RDR holds 225 records inside this pixel's bounds in the high1 period, and all are
+     clean: no high-energy channel exceeds its median by more than 5σ. The corrupt
+     contribution is therefore in the Level-1 binning, not in the archived measurements.
+     Level 1 generally holds more spectra per pixel than the RDR, so it evidently included
+     records that the later RDR processing dropped.
+
+   `Level1Spectra.spike_mask()` flags channels with σ/√mean > 20 in runs of at most
+   3 channels, ignoring channels below 0.3 MeV. `despiked()` interpolates across them.
+   Flagged channels in the accepted spectra: 23 in 15 pixels (high1), 7 in 3 (high2), and
+   403 in 210 (low).
+
+   Consequences for the code:
+   - `window_rate` now returns the error of the mean (spread/√n).
+   - `read_level1_rates` now does the same for the team's rates, using the archive's
+     `Nspectra`, and keeps the spread in `meta["spread"]`.
+   - Th: the team's spread is 16.6 counts/32 s; the error of its mean is 1.0.
+
+   Counted only over trusted channels (next item), the narrow spikes in the accepted
+   spectra number 15 in 7 pixels (high1), 7 in 3 (high2) and 64 in 24 (low).
+
+   *The low-altitude "7–9 MeV excess" is the overflow bin spilling into its neighbours
+   (fig. 44).* Level-1 low spectra showed σ/√mean > 8 in 15,776 channels at 7–9 MeV,
+   spread over every pixel. The investigation went as follows.
+   - *The measurements are clean.* We tabulated all 1,252,234 RDR records: housekeeping
+     plus window sums on the Level-1 energy scale, cached by `analysis/lunar/rdr_table.py`.
+     The 490,476 low-period records have a 7–9 MeV rate of 131 ± 13.6 counts/32 s
+     (Poisson: 11.5). No record lies more than 8σ out. The high1 numbers are the same
+     (134 ± 14.1).
+   - *The excess is in the Level-1 product, and it is additive.* We binned the RDR records
+     onto the Level-1 pixels and took Level 1 / RDR per window:
+
+     | Period | 0.3–1, K, Th, O windows | 7–9 MeV | 8–9 MeV |
+     |---|---|---|---|
+     | high1, high2 | 0.95 | 0.95 | 0.95 |
+     | low | 0.85–0.86 | 1.81 | 3.39 |
+
+     The flat 0.95 is the high periods' normalisation, ≈ 1 − deadtime. In the low period
+     the low-energy windows sit at a lower 0.86, which is unexplained and logged below.
+     A gain error would distort every peak, so it cannot produce this pattern. Counts were
+     added, and they rise toward the top of the range.
+   - *It is confined to the top 0.5 MeV.* Matched to the high1 shape on 1–6 MeV, the low
+     spectrum is 1.06–1.09× up to 8.5 MeV, then 2.5× at 8.8 MeV and 11× at 9.0 MeV. The
+     spread is normal (σ/√mean 0.74) up to 8.6 MeV; 97 % of the flagged channels lie
+     above it.
+   - *The counts are conserved.* The overflow channel (511: every event above ~9.1 MeV)
+     holds 185 counts/32 s in the low period, where the high1 shape predicts 389. The
+     channels from 8.6 to 9.09 MeV hold 221 where 29 are expected. That is 203 missing
+     and 192 extra.
+   - *It is instrumental.* The excess is the same at every latitude (124–131 counts per
+     band) and does not track the lunar surface.
+
+   *Interpretation.* The Level-1 processing gain-matches every 32-s spectrum onto a common
+   energy scale. It appears to have treated the overflow bin, which really integrates
+   everything above 9.1 MeV, as an ordinary 18-keV channel and rebinned it with the rest.
+   Wherever a spectrum's gain correction maps the bin's edges below 9.1 MeV, its large
+   content lands on the channels underneath. The gain varies from spectrum to spectrum, so
+   where it lands varies too. That accounts for the 10× spread, and for the ragged shape
+   across the 25 channels.
+
+   Why the low period is affected much more strongly than high1 is open. A different gain
+   state after the high-voltage changes the SIS lists is a candidate. The high periods show
+   the same thing on a small scale in the three channels just below the bin (9.05–9.09 MeV,
+   ≈ 4× the continuum).
+
+   *Remedy.* `Level1Spectra.trusted()` excludes E ≥ 8.6 MeV in the low period and
+   E ≥ 9.05 MeV in the high periods (`TRUSTED_EMAX`). Fe 7.63 MeV and its escape peaks
+   are unaffected. Our own spectra, rebuilt from the RDR in phase 1.1, must keep the
+   overflow channel out of any gain rebinning.
+
+   **Open item:** the low period's 0.86 against the high periods' 0.95 Level-1/RDR
+   normalisation, below 6.4 MeV.
+
+   *The RDR's "Rejected Spectrum" is a copy of the accepted one.* While tabulating, we
+   found that the two groups hold byte-identical data in 1,250,513 of the 1,252,234
+   records (99.86 %): all of 509 days. The other three days, 6 Oct, 19 Nov and 19 Dec
+   1998, are not genuine either. Their rejected totals are 0.95–1.00 of the accepted, where
+   a real anticoincidence-rejected spectrum holds ~18 %. Those dates coincide with
+   operational changes (the spin flip, and the start of the low-altitude phase).
+
+   The defect is in the PDS4 files themselves. Their labels put the groups correctly at
+   bytes 1 and 2049, and the original PDS3 format description (`lp_grns_summary.txt`)
+   specifies distinct `acc[512]` and `rej[512]` arrays. Nothing in the archive documents
+   the duplication: no errata, and none in the instrument and reduction papers (Feldman
+   et al. 2004; Lawrence et al. 2004; Prettyman et al. 2006), which use the accepted
+   spectrum for science.
+
+   **The instrument's rejected channel worked.** The Level-1 binned rejected spectra are
+   physically sensible in all three periods. They carry 18–21 % of the accepted counts
+   below 9 MeV, with a rejected/accepted ratio of:
+   - 0.41–0.54 at 511 keV, where annihilation photons escape into the shield;
+   - 0.14 at 1–2 MeV;
+   - 0.21 at 4 MeV;
+   - 0.27–0.30 at 8 MeV, where charged-particle and escape events dominate.
+
+   The loss is therefore in the time-series archive, not in the measurement.
+
+   `read_grs_day` sets `LPGrsDay.rejected_valid` by count ratio (`rejected_is_real`:
+   median rejected/accepted below 0.5), so all 512 days read as invalid.
+   **Consequence:** anticoincidence spectra are available only binned, from Level 1, unless
+   the original PDS3 RDR volumes still carry the real arrays. Asking the PDS Geosciences
+   Node is worthwhile, and so is reporting the defect. This limits any per-record
+   anticoincidence background model in phase 1; a per-pixel one from Level 1 remains
+   possible.
+5. *The magnetometer layer.* In the LP-only 37-km map, |B| equals √(E² + N² + R²) to within
+   10⁻⁴ nT. It covers only 30 % of the Moon: bins with no value and no samples are stored as
+   0, and are now read as NaN (figs. 20–24). The Hood et al. (2021) LP+Kaguya 30-km map
+   covers 98.9 % of 65°S–65°N (figs. 25–26), so it is the fusion layer. It still has a few
+   all-zero meridional gaps near 90°W and 0°, at 30–65°N. Its strongest anomalies are:
+   - the northern rim of South Pole–Aitken;
+   - Reiner Gamma, which exceeds 8 nT at 30 km (6.3–6.5 nT in the LP-only 37-km map);
+   - Mare Ingenii, at 6.2 nT.
+6. *M3 over Reiner Gamma* (figs. 30–32 and 3D). Strip M3G20090113T183344 is 304 × 11713
+   pixels with 85 bands from 461 to 2976 nm, and crosses the swirl at 7.5°N. Compared with
+   the surrounding mare, the swirl (fig. 31):
+   - is about twice as bright at 750 nm: the median spectrum of the brightest 3 % reads
+     ≈0.077, against ≈0.040 for the darkest 30 %;
+   - has a deeper 1-µm band, with the continuum (750–1500 nm) minimum at 0.85 against
+     0.91;
+   - has a shallower red slope beyond 1.5 µm.
+
+   That is the signature of less space weathering. The 950/750 ratio (fig. 30) outlines
+   both the swirl and fresh craters. The crustal-field maximum (>8 nT at 30 km) is centred
+   on the swirl's bright core (fig. 32). This is our first multi-sensor view of magnetic
+   shielding of the regolith, and a natural pilot region for the fusion work.
+
+**3D figures** (`figures/phase0/3d/`):
+
+- `th_nearside_relief`, `feo_nearside_relief` and `th_spa_relief`: LP 0.5° layers on
+  LOLA 16 ppd relief ×12, lit by a single sun.
+- `th_lp_globe` and `th_kaguya_globe`: the two Th maps on one colour scale.
+- `field_spa_arrows` and `field_reiner_gamma_arrows`: |B| at 30 km, with scaled arrows
+  where the field exceeds 2 nT.
+- `reiner_terrain_feo` and `reiner_terrain_field`: regional blocks. At this scale the 0.5°
+  FeO is visibly too coarse.
+- `reiner_m3_field_3d`: the M3 750-nm strip draped on LOLA ×10, with a translucent |B|
+  sheet above it.
+
+LOLA 64 ppd (530.8 MB) arrived during the entry. Its mean over the Reiner Gamma window,
+−1.775 km, matches the 4-ppd mean to 1 m.
+
+**LP-GRS RDR, full mission.** The whole mission arrived in 36.8 min: 512 days, 1024 files,
+5.17 GB, manifest `lp_grs_rdr`. It holds 1,252,234 32-s spectra (fig. 70).
+
+- The mapping orbit sat at 100 ± 20 km and oscillated with latitude.
+- The descent began on 19 December 1998 (day 353).
+- The low-altitude phase ran at 15–60 km, mostly 20–45 km, until the end of July 1999
+  (day 574). The spacecraft impacted on 31 July.
+- Every 1° cell holds 10–28 spectra. There are bands of lower density near 170°W, 15°E and
+  105°E, and pile-ups at the polar turnarounds.
+
+One thing to know about the RDR: `LPGrsDay.time_doy` counts days from 1998 continuously
+(1999-001 is day 366); it is not a per-year day of year. The wara docstring now says so.
+
+**Diviner GCP** (figs. 60–62; 3D `diviner_max_nearside`, `diviner_max_south_pole`).
+- The 18 bands, 2.81 GB, took 74 min to download, manifest `diviner`. They make a tbol cube
+  of 96 local-time bins (0.25 h) × 360 × 720 at 0.5°, spanning 19–439 K.
+- Raw local-time coverage is 58 % at the equator and over 90 % poleward of 80°. Every
+  remaining gap is ≤ 3 h, so periodic interpolation completes all 259,200 pixels and the
+  diurnal mean is not biased by missing night or day bins. The residual error is
+  interpolation across sunrise, where T jumps by ~150 K within an hour.
+- Diurnal mean: 198 K median, from 40 K in polar cold traps to 231 K.
+- Maximum: equatorial noon ≈ 390–395 K, and 439 K at the hottest pixel.
+- Night minimum: ≈ 95 K at low latitude, ≈ 85 K at 60°N.
+- Physical checks pass:
+  - noon maxima fall off with latitude as expected;
+  - fresh craters stand out in the night-minimum map, where rocky ejecta (Tycho,
+    110–125 K) stays warm;
+  - Reiner Gamma's diurnal curve is indistinguishable from mare.
+- **Caveat for the ice fusion (plan §2.3, Use 2):** the GCP averages each local-time bin
+  over all seasons. Near the poles its "maximum" is therefore a lower bound on the annual
+  maximum, which is what decides ice stability. The cold-trap and ice-stability maps must
+  come from Diviner's polar products (Paige et al. 2010; Williams et al. 2017), not from
+  this cube. For Use 1, regolith temperature at the neutrons' depth, the diurnal mean
+  from the GCP is the right starting point before the Hayne et al. (2017) depth
+  correction.
+
+All Phase-0 downloads are complete.
+
+### 2026-12-13 — Plan change: two uses of the Diviner temperature
+
+Added to plan §2.3, phase D.
+1. *Thermal-capture corrections.* The regolith temperature sets the thermal-neutron
+   Maxwellian. MCNP is run with `tmp` and Doppler-broadened cross sections at each
+   pixel's Diviner temperature, and the emulator carries temperature as an axis. This
+   matters most for the non-1/v absorbers ¹⁵⁷Gd and ¹⁴⁹Sm, and so for the Sm + Gd
+   inversion and the capture lines.
+2. *Fusion with the neutron spectrometer for H.* From Diviner we make three maps:
+   annual-maximum temperature, ice-stability depth, and the cold-trap area fraction per NS
+   footprint.
+   - *Test:* do the epithermal deficits concentrate where ice is stable?
+   - *Prior:* in the H inversion and the deconvolution, excess H goes to the ice-stable
+     sub-pixel area.
+
+   Both uses take the same temperature, so they stay consistent.
+
+### 2026-12-13 — Reproducibility
+
+Every Phase-0 figure comes from a standalone script in `analysis/lunar/`. They run in order
+through `reproduce.py`, which also holds the figure → command index; that index is
+mirrored in `analysis/lunar/README.md`.
+
+A clean rebuild from the archives on disk took 6.5 min, 3.2 of them for the RDR record
+table.
+- The 34 matplotlib figures came back pixel-identical.
+- The 12 PyVista renders differ by a mean of 2×10⁻⁶ to 6×10⁻⁵ of full scale. That is
+  GPU rasterisation, not data.
+
+### 2026-12-13 — Phase 0 close-out
+
+**Done.**
+- *Library (wara).* `data_root()` and `LunarMap`, with 2D projections and PyVista 3D.
+  Readers that download on first use, for:
+  - the LP reduced and special products, the fast-neutron spectra and Level 1;
+  - the full LP-GRS RDR (512 days, 1.25 M spectra);
+  - the Kaguya GRS nuclide and line maps;
+  - LP MAG and the Hood (2021) crustal field;
+  - LOLA 4–128 ppd, Diviner GCP and M3 L2 strips.
+
+  Tests, an example and RTD docs are all in. wara master is `e8ead7f`, plus a QtWebEngine
+  fix (`c8ae407`): the Planetary tab is blank under PyQt5 with plotly ≥ 6.
+- *Data.* 9 SHA-256 manifests in `provenance/`. The heavy sets are on F: (RDR 5.2 GB,
+  Diviner 2.8 GB, LOLA 64 ppd 0.5 GB, one M3 strip).
+- *Figures.* 46, every one rebuilt by `analysis/lunar/reproduce.py`.
+- *Findings that shape phase A.* Each is in the Phase 0 entry above:
+  1. the Level-1 spike contributions (`spike_mask`);
+  2. the overflow spill above 8.6 MeV in the low-altitude Level 1 (`trusted`);
+  3. the PDS4 RDR rejected spectrum, a copy of the accepted one on every day;
+  4. the LP-to-Kaguya Th gain of 0.70 and the sign of Kaguya's offset.
+
+**Carried forward**, each to the phase that first needs it:
+
+| Item | Needed by | Why it waits |
+|---|---|---|
+| Level-1/RDR normalisation, 0.86 low against 0.95 high; K window 5–7 % low | A (1.1) | It *is* the reduction check |
+| Diviner H-parameter map; polar annual-maximum temperature and ice-stability depth (Paige 2010, Williams 2017, Siegler 2016) | D (2.3) | The GCP averages seasons, so it cannot give the annual maximum |
+| LOLA polar-stereographic DEMs | F, and the polar 3D views | Removes the pole convergence of the lon/lat mesh |
+| Kaguya GRS summed spectra (4 periods) | G (2.4) | Joint inversion only |
+| M3 tiles beyond Reiner Gamma | H (2.5) | Chosen once phase E fixes the study regions |
+| LROC WAC mosaic as 3D texture | Obj. 3 | Display only |
+| Apollo/Luna/Chang'e-5 soil table as data | E (validation) | Literature tables are in `docs/` |
+| Papers in plan §2 not yet in `docs/` (Lawrence 2003/2007, Elphic 2000, Kobayashi 2010, Hood 2001, Paige 2010, Hayne 2017 …) | as cited | Open-access copies first |
+| Ask the PDS Geosciences Node about the rejected spectra in the original PDS3 RDR, and report the defect | C (1.2, veto model) | A per-pixel model from Level 1 works meanwhile |
+
+Phase A starts from here: reduce the RDR ourselves and check the result against Level 1.
+
+### 2026-12-13 — Phase A: our own reduction of the RDR
+
+What was built:
+- **wara `lp_mission`:** the mission cache, `LPGrsMission`, `PixelTable` (the Level-1
+  5° table, or a regular one), `group_sum`, the period boundaries, the energy scale,
+  and `track_colour`.
+- **wara `lp_reduce`:** the checks (`daily_lines`, `daily_windows`, `compare_level1`),
+  the geometry (`moon_solid_angle`, `height_factor`), and the orientation fit and
+  correction (`fit_orientation`, `reduce_pixels`).
+- **wara Planetary tab:** the orbit path can now be coloured by time, altitude, GCR
+  monitor or dead time.
+- **render3d:** `orbit_polydata` for orbits in 3D.
+- **Tests, docs and example:** 13 new tests and 2 GUI tests; RTD section "The whole
+  LP-GRS mission"; `example_lp_reduction.py`.
+- **mcstudio:** `analysis/lunar/build_mission.py` and `phaseA_figures.py` (figs A01–A08,
+  3D tracks), indexed in `reproduce.py`.
+
+Method and numbers are in §3.1. The findings, in the order they change the project:
+
+1. **The RDR has no orientation correction, despite its label.** The spin flip
+   reverses a ±3–5 % north–south asymmetry in every window, and the same asymmetry
+   is in the Level-1 spectra product. Only the Level-1 Th/K product corrects it, with
+   its sin(lat) polynomial.
+
+   We measure the response from the flip itself, with no composition assumption, and
+   correcting it brings high1 and high2 from 6–10σ apart to 1.3–1.8σ per pixel
+   (figs A06–A08). This is the step our reduction adds. Every map that combines the
+   periods, the team's included, depends on it.
+2. **Level 1 and the RDR differ by one normalisation per period:** 0.954 / 0.954 /
+   0.858. Within the high periods they otherwise agree within statistics in Th, K and
+   O (fig. A05). The absolute scale is a convention our MCNP calibration will replace.
+   The 10 % extra step in low is the team's V003 normalisation, not physics. The
+   RDR's own low/high levels agree to 1–3 % at 6–8 MeV.
+3. **After the RDR's altitude correction, low/high still depends on energy.** At the
+   equator, flip-averaged, the RDR's low/high ratio is:
+   - 0.88–0.90 at 1–3.5 MeV;
+   - 0.97–0.98 at 6–8.5 MeV;
+   - 1.12–1.15 at 0.3–0.6 MeV (fig. A04).
+
+   A perfect correction would leave the ratio at 1 at every energy. The correction is
+   the paper's eq. 6 (§3.1, item 4): it takes the rate above the cruise spectrum to
+   scale with the Moon's solid angle. The residual therefore measures where that model
+   fails. Candidates for phase C:
+   - the cruise spectrum is not the free-space limit of the orbital background. It was
+     taken in January 1998, near solar minimum, before activation of the spacecraft
+     built up; the paper notes it shows different peaks from the orbital spectra;
+   - albedo neutrons from the Moon make gamma rays in the spacecraft, including the
+     boron of the shield. This background grows with Ω but is missing from the cruise
+     spectrum; it is the likely reason the ratio exceeds 1 below 0.6 MeV;
+   - the detector's efficiency depends on incidence angle. At 30 km more of the lunar
+     flux arrives at grazing angles, so the lunar signal is not exactly ∝ Ω, and the
+     error varies with energy.
+
+   *Withdrawn:* an earlier version of this entry assumed the RDR scaled everything by
+   Ω(100)/Ω(h), with no background term. On that basis it gave a "non-lunar share of
+   the 100-km rate" (~46 % at 1–2.6 MeV, 7 % at 7.8 MeV). The paper shows that
+   assumption is wrong, so those numbers do not stand.
+
+   **Consequence (unchanged):** high and low data are not combined until phase C
+   models this residual.
+4. **Low-altitude Th is relatively higher over the PKT** (fig. A07, low/high1). The
+   difference is +5–10 % in Th-rich pixels, from the smaller footprint (45 against
+   150 km) and the residual of item 3. This is what phase F's deconvolution
+   is for.
+5. **The day-to-day level.** The all-latitude total swings ±5 % with the 27.3-day
+   sidereal month: the Moon turns under the polar orbit, so each day samples other
+   terranes (fig. A03). It is not a GCR residual; the polar monitor is flat.
+
+**Acceptance (plan 1.1).** Our 5° binned spectra and Th/K windows reproduce Level 1
+within statistics in high1 and high2. The low period reaches 1.5–2σ, limited by record
+selection.
+
+**Open, carried to the next phases:**
+- the even part of the orientation response (phase C: the instrument model can
+  predict it);
+- the energy-dependent altitude behaviour and the sub-0.6 MeV component (phase C);
+- the 0.6 % per-pixel systematic floor;
+- the first-fortnight Th centroid offset.
+
+**3D:** one day's orbits are drawn over the LP Th map at three times their altitude.
+`tracks_high_gcr` is coloured by the GCR monitor and shows its modulation along each
+orbit. `tracks_low_altitude` is coloured by altitude and shows the eccentric 30-km
+orbit.
+
+### 2026-12-13 — Phase A checked against Lawrence et al. (2004)
+
+The RDR paper (Lawrence et al. 2004), unavailable during phase A, was added to the
+bibliography and read. Against the phase A findings:
+
+- **Confirmed: no orientation correction in the RDR.** The paper's latitude correction
+  was applied only to the energy-band Th and Fe subset (sec. 3.3.5). Its physical
+  cause, the thick part of the shield facing north in high1, gives the sign our fit
+  finds.
+- **Confirmed: gain, GCR and record selection.**
+  - The 6.13 MeV line sits at channel 344.44, against the paper's reference of 344.54.
+  - The RDR holds no FLIP, LEONID or moderate-proton-event records.
+  - Our period cuts fall inside the paper's gaps; its day numbers are our t + 1.
+- **Corrected: the altitude interpretation.** The RDR's solid-angle correction already
+  includes a background term, the cruise spectrum (eq. 6). The energy-dependent
+  low/high ratio stands as a measurement. The "non-lunar share" numbers derived from
+  it assumed no background term and are withdrawn (§3.1 item 4, Phase A item 3, fig.
+  A04 redrawn without that panel, plan phase C revised).
+- **New note: energy scale.** The paper's scale (0.0026 + 0.0178·ch) and the PDS label's
+  (0.013962 + 0.0177947·ch) differ by about 11 keV. Neither places every line, which
+  points to BGO non-linearity. The windows are unaffected.
+- **Fixed:** the wara docs had the orientation sign backwards ("north reads high"). In
+  high1 the north reads low.
+- **Still open: record counts.** HIGH1 and LOW in the paper (623,896 and 518,978) exceed
+  the RDR's (602,028 and 490,993) by 3.5 % and 5.4 %. Level 1 has 622,237 in high1,
+  close to the paper's data-set total, so Level 1 may keep records the RDR drops.
+  This bears on the low-period mismatch with Level 1.
+
+### 2026-12-13 — Project moved from mcstudio to wara
+
+All the work so far (phases 0 and A) is data reduction and analysis on wara alone; no
+script imports mcstudio and no MCNP has run. The scripts, these notes, the plan and the
+provenance manifests therefore moved from mcstudio to wara, at the same relative paths.
+Their history up to the move is in mcstudio (commits e066ee1 and b53f4a1). MCNP work from
+phase C on (the forward model) belongs in mcstudio and will be referenced from here.
+
+- Figures are no longer tracked: they total 56 MB against wara's 45 MB history.
+  `reproduce.py` rebuilds every one.
+- The bibliography (`docs/Planetary Nuclear Spectroscopy/`, ~0.8 GB of papers) moved too
+  and stays untracked.
+- The scripts were brought up to wara's lint rules. Network retries now catch `OSError`
+  only, and the figure index holds tuples. The figure sections touched were re-run and
+  reproduce their outputs.

@@ -24,6 +24,10 @@ html_theme = "furo"
 html_static_path = ["_static"]
 html_logo = "../figs/wara-logo.png"
 
+# Lab notes and the local bibliography share docs/ but are not RTD pages.
+exclude_patterns = ["_build", "lunar-maps", "lunar-maps-plan.md",
+                    "Planetary Nuclear Spectroscopy"]
+
 source_suffix = {
     ".rst": "restructuredtext",
     ".md": "markdown",
