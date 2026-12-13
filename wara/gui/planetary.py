@@ -41,6 +41,7 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavToolba
 
 from . import theme as T
 from .widgets import header, hsep, labeled_row, ComboBox, DoubleSpinBox
+from .webcompat import plotly_html
 
 PLANET_PLOT_BG = T.BG_PLOT
 
@@ -1011,7 +1012,7 @@ def build_globe_html(n_lon, n_lat, graticule=True):
         trace.name = "wara-grat"
         trace.visible = bool(graticule)
     fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
-    html = fig.to_html(include_plotlyjs="inline", full_html=True)
+    html = plotly_html(fig)
     html = html.replace(
         "<body>", f"<body style='margin:0;background:{PLANET_PLOT_BG}'>", 1)
     return html.replace("</body>", _GLOBE_JS + "</body>", 1)
@@ -1216,7 +1217,7 @@ def build_flat_html(texture=None, carrier=(720, 360)):
                    **axis_common),
         paper_bgcolor=PLANET_PLOT_BG, plot_bgcolor=PLANET_PLOT_BG,
         margin=dict(l=60, r=10, t=10, b=45), showlegend=False)
-    html = fig.to_html(include_plotlyjs="inline", full_html=True)
+    html = plotly_html(fig)
     html = html.replace(
         "<body>", f"<body style='margin:0;background:{PLANET_PLOT_BG}'>", 1)
     return html.replace("</body>", _FLAT_JS + "</body>", 1)

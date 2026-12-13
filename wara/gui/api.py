@@ -101,6 +101,7 @@ from .slicefit import (
     TECHNIQUE_LABELS, YLABELS, TECH_SNR,
 )
 from . import xyprofile as xyp
+from .webcompat import plotly_html
 
 # Shared constants/helpers and the pop-out dialogs live in sibling modules;
 # they are re-imported here both for the controller below and so existing
@@ -3799,8 +3800,7 @@ class ApiController:
             # Inline plotly.js so the render works offline; load via a temp file
             # (setHtml has a payload-size limit that a full volume can exceed).
             # Force a dark page body so there's no white margin around the figure.
-            html = fig.to_html(include_plotlyjs="inline", full_html=True,
-                                div_id=self._API3D_DIV_ID)
+            html = plotly_html(fig, div_id=self._API3D_DIV_ID)
             html = html.replace(
                 "<body>", f"<body style='margin:0;background:{API_PLOT_BG}'>", 1)
             with tempfile.NamedTemporaryFile(
