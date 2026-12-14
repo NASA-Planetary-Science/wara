@@ -1239,3 +1239,44 @@ Scripts: `phaseC_gcr_field.py` (MCNP: one cascade, 198 beam runs, ~2 h, reuses
 outputs) and `phaseC_figures.py` (C03–C04). Not yet done from plan step 3: the
 spacecraft's mass, which shadows the side-on directions and so affects the even part,
 and a direct cosmic-ray run on the instrument.
+
+### 2026-12-13 — Phase C, step 3: cosmic rays striking the GRS directly
+
+**Method.** `mcstudio.planetary.cosmic_ray_deck` sends cosmic rays at LP's modulation
+into the GRS model (veto and tubes), protons and alphas together with the full cascade,
+4.73 /cm²/s over 4π. Both pulse-height regions count the energy that charged particles
+deposit, `F6:e,h,d,t,s,a,/`, not electrons alone: a proton through the plastic must veto,
+and one through the crystal is a pulse far above 9 MeV. The shield also counts neutron
+heating as light, as in step 3. There are 5×10⁵ primaries per direction at the same 11
+cosines, plus a whole-sky run (`phaseC_gcr_direct.py`). The rate at nadir cosine c is
+F[⟨R⟩_sky − f·⟨R⟩_disc(c)], where f = 0.338 is the share of the sky the Moon blocks
+at 100 km.
+
+**Result (C05).** The veto leaves almost nothing.
+- The whole sky gives 0.024 cm² of accepted counts in 0.6–8.5 MeV per unit 4π flux:
+  4.5 counts/32 s, against about 5000 measured.
+- That is 0.04 % (0.6–1.35 MeV), 0.08 % (1.35–4 MeV) and 0.13 % (4–8.5 MeV) of the
+  equatorial counts, each ± about half itself. These runs have a few accepted counts per
+  band and direction, so the numbers are a bound, not a shape.
+- Moving the odd part by the 1.5 points still missing above 4 MeV needs a component of
+  at least 1.5 % of the counts, even if it flipped completely, which is ten times this.
+- In C04 the direct term moves the prediction by under 0.1 point, and toward less
+  asymmetry. That is the sign the step 3 entry argued: at 75°N in high1 the open end
+  faces open sky.
+
+**Where that leaves the gap.** None of the four direct sources can supply the 1–2
+points missing above 4 MeV:
+- the Moon's photons;
+- its neutrons in the instrument, including the thermal estimate;
+- cosmic rays on the instrument.
+
+What remains is the half of the counts this model treats as not flipping: the
+spacecraft's own emission and the instrument's activation. Activation integrates over
+days and cannot follow latitude within an orbit. The spacecraft can:
+- the Moon shadows cosmic rays on the spacecraft, and its neutrons and photons strike
+  the spacecraft, both from nadir;
+- if the bus's mass is not symmetric about the spin plane (propellant tanks, engine, the
+  boom's mounting height), that background flips with the spin axis.
+
+Half the counts flipping by 2–4 % would close the gap. That is the spacecraft-mass item
+of plan step 3, and it needs the bus geometry.

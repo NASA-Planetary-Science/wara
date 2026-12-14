@@ -188,6 +188,29 @@ def lunar_counts(lat, flipped=False, neutrons=False, thermal=False):
                      for la in lat])
 
 
+def direct():
+    """The direct cosmic-ray runs, or None before phaseC_gcr_direct.py."""
+    if "direct" not in _cache:
+        path = data_root("mcnp/phaseC/direct") / "gcr_direct.npz"
+        _cache["direct"] = dict(np.load(path)) if path.exists() else None
+    return _cache["direct"]
+
+
+def direct_counts(lat, flipped=False):
+    """Counts / 32 s per channel from cosmic rays striking the GRS, with the
+    Moon's disc taken out of the sky: F [<R>_sky - f_disc <R>_disc(c)]."""
+    from mcstudio.planetary import MOON, direction_weights
+
+    z = direct()
+    edge = np.arcsin(MOON.radius_km / (MOON.radius_km + float(z["altitude"])))
+    share = 0.5 * (1.0 - np.cos(edge))
+    sign = 1.0 if flipped else -1.0
+    disc = np.array([direction_weights(z["cosines"], sign * np.sin(np.radians(la)),
+                                       altitude=float(z["altitude"])) @ z["accepted"]
+                     for la in lat])
+    return 32.0 * float(z["flux"]) * (z["sky_accepted"][None] - share * disc)
+
+
 def band_sums(spectra, edges, bands):
     """Sum channel spectra (rows) into energy *bands* by channel centre."""
     c = 0.5 * (edges[1:] + edges[:-1])
@@ -289,6 +312,12 @@ def bands():
     t2 = band_sums(lunar_counts(lat, True, thermal=True), z["channel_edges"], ORIENTATION_BANDS)
     rest_t = rest - 0.5 * (t1 + t2)
     with_t = 0.5 * (np.log(l1 + n1 + t1 + rest_t) - np.log(l2 + n2 + t2 + rest_t))
+    with_d = None
+    if direct() is not None:
+        d1 = band_sums(direct_counts(lat), direct()["channel_edges"], ORIENTATION_BANDS)
+        d2 = band_sums(direct_counts(lat, True), direct()["channel_edges"], ORIENTATION_BANDS)
+        rest_d = rest_t - 0.5 * (d1 + d2)
+        with_d = 0.5 * (np.log(l1 + n1 + t1 + d1 + rest_d) - np.log(l2 + n2 + t2 + d2 + rest_d))
     lunar_only = 0.5 * (np.log(l1) - np.log(l2))
     centres = np.array([(a + b) / 2 for a, b in ORIENTATION_BANDS])
     meas = orient.log_response("high1", lat, centres)
@@ -303,6 +332,9 @@ def bands():
             label="predicted, with the photons its neutrons make in the GRS")
     ax.plot(centres[ok], 100 * with_t[i, ok], "D:", c="C2", mfc="none",
             label="... and thermal neutrons (straight-line estimate)")
+    if with_d is not None:
+        ax.plot(centres[ok], 100 * with_d[i, ok], "v-", c="C4", ms=4,
+                label="... and cosmic rays striking the GRS, the Moon's shadow out")
     ax.plot(centres, 100 * lunar_only[i], "^--", c="C0", lw=0.9,
             label="the Moon's photons alone")
     ax.axvspan(0.3, 0.6, color="0.9", zorder=0)
@@ -331,8 +363,64 @@ def bands():
     for k, (lo, hi) in enumerate(ORIENTATION_BANDS):
         print(f"{lo:4.2f}-{hi:4.2f} MeV at 75N: measured {100 * meas[i, k]:+.2f} %, "
               f"predicted {100 * predicted[i, k]:+.2f} %, with neutrons "
-              f"{100 * with_n[i, k]:+.2f} %, +thermal {100 * with_t[i, k]:+.2f} %, lunar alone "
+              f"{100 * with_n[i, k]:+.2f} %, +thermal {100 * with_t[i, k]:+.2f} %, "
+              + ("" if with_d is None else f"+direct {100 * with_d[i, k]:+.2f} %, ")
+              + "lunar alone "
               f"{100 * lunar_only[i, k]:+.2f} %, lunar share {0.5 * (l1 + l2)[i, k] / obs[i, k]:.2f}")
+
+
+def directfig():
+    """C05: cosmic rays striking the GRS -- a bound, at the counts these runs have."""
+    from mcstudio.lunar_prospector import GRS, LUNAR_PROSPECTOR
+    from mcstudio.planetary import source_geometry
+
+    z, d = direct(), measured()
+    if z is None:
+        return print("C05: run analysis/lunar/phaseC_gcr_direct.py first")
+    det = next(x for x in LUNAR_PROSPECTOR.detectors if x.name == GRS)
+    red, e = d["red"], d["e"]
+    edges = z["channel_edges"]
+    nps = float(z["nps"])
+    bands = ((0.6, 1.35), (1.35, 4.0), (4.0, 8.5))
+    fig, axes = plt.subplots(1, 2, figsize=(14, 4.8))
+    ax = axes[0]
+    theta = np.degrees(np.arccos(z["cosines"]))
+    beam_area = source_geometry(det, 0.0)[1]
+    val = band_sums(z["accepted"], edges, [(0.6, 8.5)])[:, 0]
+    counts = val * nps / beam_area                      # histories that scored
+    ax.errorbar(theta, val, np.sqrt(np.maximum(counts, 1)) * beam_area / nps, fmt="o-",
+                c="C4", ms=4, capsize=2, label="beam, accepted 0.6-8.5 MeV (Poisson errors)")
+    sky = band_sums(z["sky_accepted"], edges, [(0.6, 8.5)])[0]
+    ax.axhline(sky, c="C4", ls="--", lw=0.8, label="the whole sky")
+    ax.set(xlabel="angle between the GRS axis (open end) and the cosmic rays (deg)",
+           ylabel="counts/s per cosmic ray/cm2/s (cm2)", ylim=(0, None),
+           title=f"Cosmic rays striking the GRS: {nps:.0e} per direction")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    ax = axes[1]
+    eq = np.abs(red.lat) < 30
+    obs = (red.mean[eq] * red.n[eq, None]).sum(0) / red.n[eq].sum()
+    e_edges = np.r_[e - np.gradient(e) / 2, e[-1] + np.gradient(e)[-1] / 2]
+    ob = band_sums(obs, e_edges, bands)
+    sky_area = source_geometry(det)[1]
+    sky_val = band_sums(z["sky_accepted"], edges, bands)
+    sky_err = np.sqrt(np.maximum(sky_val * nps / sky_area, 1)) * sky_area / nps
+    rate = 32.0 * float(z["flux"])
+    x = np.arange(len(bands))
+    ax.bar(x, 100 * rate * sky_val / ob, 0.5, yerr=100 * rate * sky_err / ob, color="C4",
+           capsize=3, label="direct cosmic rays, whole sky / measured counts")
+    ax.axhline(1.5, c="k", ls="--", lw=0.8)
+    ax.text(-0.3, 1.58, "share a component needs to move the odd part by the 1.5 points "
+            "missing above 4 MeV, even if it flipped fully", fontsize=7)
+    ax.set_xticks(x, [f"{lo}-{hi} MeV" for lo, hi in bands])
+    ax.set(ylabel="share of the measured counts at the equator (%)", ylim=(0, 2.0),
+           title=f"{float(z['flux']):.2f} cosmic rays/cm2/s over 4 pi at LP's modulation")
+    ax.legend(fontsize=8, loc="center right")
+    ax.grid(alpha=0.3, axis="y")
+    fig.suptitle("The direct cosmic-ray background is ~0.1 % of the counts: what the veto "
+                 "leaves of the primaries and their cascades cannot be the missing asymmetry")
+    fig.tight_layout()
+    save(fig, "C05_direct_cosmic_rays")
 
 
 def orientation():
@@ -381,7 +469,8 @@ def orientation():
     save(fig, "C02_orientation_model")
 
 
-FIGS = {"angular": angular, "orientation": orientation, "gcrfield": gcrfield, "bands": bands}
+FIGS = {"angular": angular, "orientation": orientation, "gcrfield": gcrfield, "bands": bands,
+        "direct": directfig}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:
