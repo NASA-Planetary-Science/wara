@@ -1434,3 +1434,57 @@ along with two open items:
 - the non-lunar 40–65 % of the counts: the spacecraft and the instrument's
   activation;
 - the >4 MeV part of the spin-flip asymmetry that the Moon does not give (step 3).
+
+### 2026-12-14 — Phase C, step 5: the veto, history by history, in 3D
+
+**Method.** An `FT8 PHL` tally says how many pulses the veto removed, not which
+ones. The deposits that decide it, in the crystal and in the shield, are not event
+columns in a PTRAC file. mcstudio gets them another way (`veto_track_decks`):
+- **The same deck runs twice, with the same random numbers.**
+  - The first run writes a `PTRAC COINC=COL` file: each history's crystal `F6` and
+    shield `F16` score. `read_coincidence` reads it; times each cell's mass (2145 g
+    of BGO, 1902 g of BC-454), those scores are MeV.
+  - The second run writes the event tracks of every history that reached the
+    crystal (`tally=6`).
+- **Joining the two on the history number** gives every track its fate
+  (`veto_fates`):
+  - *accepted*: a crystal pulse with the shield at or below 55 keV;
+  - *vetoed*: a crystal pulse with the shield above 55 keV;
+  - *below threshold*;
+  - *shield only*.
+- **The check.** In all three cases the fates reproduce the `FT8 PHL` tally's
+  accepted and rejected counts exactly:
+
+  | Case (2×10⁴ photons each) | accepted | vetoed |
+  |---|---|---|
+  | 2.614 MeV side-on | 338 | 112 |
+  | 2.614 MeV from the closed end | 159 | 88 |
+  | 6.129 MeV side-on | 312 | 127 |
+
+`phaseC_veto_tracks.py` runs the cases; `phaseC_figures.py` draws C11 and C12.
+
+**What it shows.**
+- **C11: the GRS in 3D**, with the fitted phototubes at both ends and 25 tracks of
+  each fate.
+  - Vetoed histories are photons that Compton-scatter in the BGO and carry the rest
+    of their energy into the plastic.
+  - From the closed end the beam must cross 11 cm of plastic and the shield's tube
+    before reaching the crystal: about half as many crystal pulses as side-on.
+- **C12: crystal against shield deposit.**
+  - Full-energy events are never vetoed. A history that leaves all its energy in the
+    crystal has none left for the shield.
+  - The veto removes 50–90 % of the pulses below 1 MeV and 20–40 % near the Compton
+    edge. That is the continuum it was built to suppress, and the reason the accepted
+    spectrum's photopeak-to-continuum ratio is what Feldman et al. (2004, figs. 9–10)
+    show.
+
+**Not done from plan §1.2's 3D item.** The He-3 neutron spectrometer and the bus.
+LP flew the GRS on its own 2.5 m boom, and the step 3 asymmetry test points at the
+bus as the source of the non-lunar counts. A bus model therefore belongs with that
+open item, not with this figure.
+
+**Phase C closes here.** Steps 1–6 are done. Carried forward:
+- the non-lunar 40–65 % of the counts (spacecraft, activation): a free-amplitude
+  component in phase E, or a bus model;
+- the 1–2 points of asymmetry above 4 MeV (step 3);
+- the 0.78 scale against the PDS maps, with Kaguya at 0.86× ours (step 6).

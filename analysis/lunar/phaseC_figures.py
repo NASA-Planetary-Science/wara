@@ -506,6 +506,111 @@ def sensitivity():
     save(fig, "C10_sensitivity")
 
 
+#: Fate colours for the veto figures.
+FATES = {"accepted": "#2ca02c", "vetoed": "#d62728", "below threshold": "0.6",
+         "shield only": "#1f77b4"}
+CASE_TITLES = {"th-side": "2.614 MeV (Th) side-on", "th-closed": "2.614 MeV from the closed end",
+               "o-side": "6.129 MeV (O) side-on"}
+
+
+def veto_cases():
+    """Each phaseC_veto_tracks.py case: ``{name: (fates, tracks .o, scores .o)}``."""
+    if "veto" not in _cache:
+        import phaseC_veto_tracks as V
+
+        _cache["veto"] = {name: V.run(name, e, mu) for name, e, mu in V.CASES}
+    return _cache["veto"]
+
+
+def render_case(name, fates, tracks_o, per_fate=25, size=(1400, 1500)):
+    """One case in 3D: the instrument see-through, accepted tracks green and
+    vetoed red. Returns the image as an array."""
+    import pyvista as pv
+    from mcstudio import OutputFile, read_ptrac
+    from mcstudio.geometry_3d import plot_3d
+    from mcstudio.ptrac_3d import track_polydata
+
+    geom = OutputFile.from_file(tracks_o).geometry()
+    ptrac = read_ptrac(Path(tracks_o).parent / "ptrac")
+    solid = [n for n, c in geom.cells.items() if c.material]
+    p = plot_3d(geom, cells=solid, opacity=0.22, show=False, off_screen=True,
+                window_size=size, origin_axes=False, origin_axes_toggle=False,
+                legend=False, legend_toggle=False, pick_points=False, hover_readout=False,
+                axes=False, show_errors=False, segments=96)
+    rng = np.random.default_rng(1)
+    big = fates[fates["crystal"] > 0.3]
+    for fate in ("vetoed", "accepted"):
+        pool = big[big["fate"] == fate]["nps"].to_numpy()
+        chosen = rng.choice(pool, min(per_fate, len(pool)), replace=False)
+        mesh = track_polydata(ptrac, histories=[int(n) for n in chosen])
+        if mesh is not None:
+            p.add_mesh(mesh, color=FATES[fate], line_width=2.5, lighting=False,
+                       reset_camera=False, pickable=False)
+    p.camera_position = [(110.0, -85.0, 50.0), (0.0, 0.0, 0.0), (0.0, 0.0, 1.0)]
+    image = p.screenshot(return_img=True)
+    p.close()
+    del pv
+    return image
+
+
+def veto3d():
+    """C11: tracks through the GRS model, accepted and vetoed, in 3D."""
+    cases = veto_cases()
+    fig, axes = plt.subplots(1, len(cases), figsize=(6 * len(cases), 6.8))
+    for ax, (name, (fates, tracks_o, _)) in zip(axes, cases.items()):
+        ax.imshow(render_case(name, fates, tracks_o))
+        ax.set_axis_off()
+        n = fates["fate"].value_counts()
+        ax.set_title(f"{CASE_TITLES[name]}\naccepted {n.get('accepted', 0)}, vetoed "
+                     f"{n.get('vetoed', 0)} of {n.get('accepted', 0) + n.get('vetoed', 0)} "
+                     "crystal pulses", fontsize=11)
+    handles = [plt.Line2D([], [], c=FATES[f], lw=2.5) for f in ("accepted", "vetoed")]
+    fig.legend(handles, ["accepted: the shield took no more than 55 keV",
+                         "vetoed: a Compton photon or an electron reached the plastic"],
+               loc="lower center", ncol=2, fontsize=11, frameon=False)
+    fig.suptitle("The LP GRS model: BGO in the BC-454 well, phototubes at both ends "
+                 "(open end +z, up); 25 histories of each fate, crystal deposit > 0.3 MeV",
+                 fontsize=12)
+    fig.tight_layout(rect=(0, 0.05, 1, 0.95))
+    save(fig, "C11_veto_tracks_3d")
+
+
+def vetofates():
+    """C12: crystal against shield deposit, history by history."""
+    cases = veto_cases()
+    fig, axes = plt.subplots(1, len(cases) + 1, figsize=(5 * len(cases) + 5, 4.6))
+    for ax, (name, (fates, _, _)) in zip(axes, cases.items()):
+        for fate in ("shield only", "accepted", "vetoed"):
+            f = fates[fates["fate"] == fate]
+            ax.scatter(f["crystal"], np.maximum(f["shield"], 1e-3), s=4, c=FATES[fate],
+                       label=f"{fate} ({len(f)})", alpha=0.7, lw=0)
+        ax.axhline(0.055, c="k", ls="--", lw=0.8)
+        ax.text(0.02, 0.062, "veto 55 keV", fontsize=8)
+        ax.set(yscale="log", ylim=(8e-4, 20), xlabel="crystal deposit (MeV)",
+               ylabel="shield deposit (MeV; 0 drawn at 1 keV)", title=CASE_TITLES[name])
+        ax.legend(fontsize=8, loc="upper right")
+        ax.grid(alpha=0.3)
+    ax = axes[-1]
+    edges = np.arange(0.0, 6.5, 0.25)
+    for name, c in zip(cases, ("C3", "C1", "C0")):
+        f = cases[name][0]
+        pulses = f[f["crystal"] > 0]
+        k = np.digitize(pulses["crystal"], edges) - 1
+        vetoed = np.bincount(k, pulses["fate"] == "vetoed", len(edges))[:-1]
+        total = np.bincount(k, minlength=len(edges))[:-1]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            share = np.where(total >= 8, 100 * vetoed / total, np.nan)
+        ax.step(edges[:-1], share, where="post", c=c, label=CASE_TITLES[name])
+    ax.set(xlabel="crystal deposit (MeV)", ylabel="vetoed (%)", ylim=(0, 100),
+           title="What the veto removes: the Compton continuum,\nnot the full-energy peak")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.suptitle("Each history's deposits (PTRAC COINC), classified as the anticoincidence does; "
+                 "the counts equal MCNP's FT8 PHL tally exactly")
+    fig.tight_layout()
+    save(fig, "C12_veto_deposits")
+
+
 def band_sums(spectra, edges, bands):
     """Sum channel spectra (rows) into energy *bands* by channel centre."""
     c = 0.5 * (edges[1:] + edges[:-1])
@@ -766,7 +871,8 @@ def orientation():
 
 FIGS = {"angular": angular, "orientation": orientation, "gcrfield": gcrfield, "bands": bands,
         "direct": directfig, "response": response, "leakage": leakfig, "bases": basesfig,
-        "windows": windowsfig, "sensitivity": sensitivity}
+        "windows": windowsfig, "sensitivity": sensitivity, "veto3d": veto3d,
+        "vetofates": vetofates}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:
