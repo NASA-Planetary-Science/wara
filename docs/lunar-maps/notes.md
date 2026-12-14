@@ -1280,3 +1280,74 @@ days and cannot follow latitude within an orbit. The spacecraft can:
 
 Half the counts flipping by 2–4 % would close the gap. That is the spacecraft-mass item
 of plan step 3, and it needs the bus geometry.
+
+### 2026-12-14 — Phase C, step 4: per-producer basis spectra
+
+**Method.** `phaseC_basis.py` has three MCNP parts.
+- **Tagged cascade.** The step 3 cascade is rerun (farside highlands, LP's
+  modulation, 2×10⁵ primaries) with a second photon-leakage tally under `FT TAG 4`
+  (mcstudio `surface_deck(tagged=True)`, `leakage_tags`, `read_tagged_leakage`).
+  - The bins: each element's neutron capture (MT 102), then everything else it made;
+    then the photons electrons made (bremsstrahlung, annihilation, K x-rays); then
+    "everything else".
+  - Mode 4, not 3. Under mode 3 a Compton scatter re-tags a photon to the nuclide it
+    scattered off, so an iron line's down-scattered continuum would land in oxygen's
+    bin.
+  - The bins re-sum to the untagged leakage to 10⁻⁶, and "everything else" is empty.
+- **Decay.** K, Th and U decay, one run each.
+- **A fine response for the GRS.** Mono-energetic beams on 25 energies (0.3–10 MeV,
+  16 % steps) × the 11 directions of step 3, 5×10⁵ photons each, accepted and
+  unbroadened.
+  - Between grid energies, `planetary.stretched_response` stretches each neighbour's
+    deposit spectrum onto the photon's energy and blends the two in ln E.
+  - Tested against direct runs at five line energies (0.847, 1.461, 2.614, 6.129 and
+    7.631 MeV) end-on and side-on: the accepted total is within 0.8 %, and the
+    full-energy peak within 2.6 % (C06).
+
+The bases are folded through the orbit rings as in step 3, each leakage bin at its
+own energy, and broadened. Their sum agrees with step 3's nine-group fold to
+0.0–3.8 % in every band above 0.45 MeV, so steps 3 and 4 tell one story.
+
+**Who makes the photons (C07).** Of the photons leaving the surface above 0.1 MeV:
+- 45 % are bremsstrahlung and 19 % annihilation radiation, made by electrons. These
+  are mostly the electromagnetic showers of π⁰-decay photons, plus the pairs that
+  energetic line photons make.
+- The line producers by band:
+  - 6–7 MeV: O makes 47 %, through 16O(n,n′) at 6.13 and 7.12 MeV;
+  - 1–6 MeV: Si and Al together make 25–30 %;
+  - 7–9 MeV: Fe capture makes 10 %.
+- The electrons' continuum is about half of every band above 1 MeV. It carries the
+  composition only through the shower physics, not through a line.
+
+**The accepted spectrum (C08).** The Moon's photons are 35–40 % of the measured
+counts at 1–3 MeV, 50–60 % at 3–7 MeV and 65 % at the Fe capture peak. The rest is
+not from the ground; step 3 showed that it does not flip and is not cosmic rays on
+the GRS itself.
+
+**What the line windows hold (C09), at the equator, as % of measured counts:**
+
+| | K 1.25–1.95 | Th 2.40–2.95 | O 5.85–6.40 | Ti 6.55–6.95 | Fe 7.30–7.95 |
+|---|---|---|---|---|---|
+| the line's own producer | K decay 0.6 | Th decay 1.9 | O 24.2 | Ti 0.5 | Fe capture 8.3 |
+| other elements' lines and continua | 20 | 23 | 18 | 24 | 20 |
+| electron continuum | 14.3 | 17.8 | 19.6 | 26.6 | 32.4 |
+| not from the ground | 64 | 57 | 42 | 38 | 39 |
+
+Over farside highland ground (0.74 ppm Th and 340 ppm K in this model), the Th window is 98 % other
+things. Any Th abundance therefore rests on modelling those other things, which is
+what phase B's background terms do empirically. Two further results:
+- Ti's 6.76 MeV capture line is 0.5 % of its window in highlands, so a Ti map must
+  come from the mare, not from this window.
+- O at 6.13 MeV is the cleanest elemental signal in the spectrum: 24 % of its window,
+  and its continuum below is mostly its own.
+
+**What it gives the next steps.**
+- **Step 6 (the phase B sensitivity).** The line responses are now on a fine energy
+  grid with their directions.
+- **Phase E (full unmixing).** It has per-producer bases computed with no fitting.
+- **Open: ~40–65 % of the counts are not from the ground.** Spacecraft and instrument
+  emission and activation need their own basis, the "free-amplitude component" of
+  plan §1.2, or the spacecraft model that step 3 left open.
+
+Scripts: `phaseC_basis.py` (MCNP: one tagged cascade, three decay runs, 290 mono
+beams, about 25 min) and `phaseC_figures.py` (C06–C09).

@@ -211,6 +211,210 @@ def direct_counts(lat, flipped=False):
     return 32.0 * float(z["flux"]) * (z["sky_accepted"][None] - share * disc)
 
 
+#: How the bases are grouped for the figures: label -> the basis labels in it.
+#: An element's capture and its other reactions are kept apart where it matters.
+PRODUCERS = {
+    "O": ["O capture", "O other"], "Si": ["Si capture", "Si other"],
+    "Al": ["Al capture", "Al other"], "Mg": ["Mg capture", "Mg other"],
+    "Ca": ["Ca capture", "Ca other"], "Fe capture": ["Fe capture"],
+    "Fe other": ["Fe other"], "Ti": ["Ti capture", "Ti other"],
+    "other elements": None,
+    "bremsstrahlung": ["bremsstrahlung"], "annihilation": ["annihilation"],
+    "K decay": ["K decay"], "Th decay": ["Th decay"], "U decay": ["U decay"],
+}
+#: Line windows of phase B and the strongest cosmic-ray lines, MeV.
+WINDOWS = {"K 1.46": (1.25, 1.95), "Th 2.61": (2.40, 2.95), "O 6.13": (5.85, 6.40),
+           "Ti 6.76": (6.55, 6.95), "Fe 7.63": (7.30, 7.95)}
+
+
+def basis():
+    """step 4's folded bases, broadened: ``{label: counts/32 s per channel}``
+    for each of the npz's nadirs, plus the npz itself."""
+    if "basis" not in _cache:
+        from mcstudio.mcnp_tally_reader import _broadened
+
+        z = dict(np.load(data_root("mcnp/phaseC/basis") / "basis.npz"))
+        edges = z["channel_edges"]
+        centres = 0.5 * (edges[1:] + edges[:-1])
+        percent = 100.0 * float(z["geb"]) / np.sqrt(0.662)
+        wide = np.array([[_broadened(f, centres, percent) if f.max() > 0 else f for f in row]
+                         for row in z["folded"]])
+        labels = [str(x) for x in z["labels"]]
+        z["by_label"] = {k: wide[i] for i, k in enumerate(labels)}
+        named = {k for v in PRODUCERS.values() if v for k in v}
+        rest = [k for k in labels if k not in named and k != "total"]
+        z["groups"] = {g: sum(z["by_label"][k] for k in (v if v else rest))
+                       for g, v in PRODUCERS.items()}
+        z["model"] = sum(z["by_label"][k] for k in labels if k != "total")
+        _cache["basis"] = z
+    return _cache["basis"]
+
+
+def equator_measured():
+    """Measured mean spectrum within 30 deg of the equator, and its channel edges."""
+    d = measured()
+    red, e = d["red"], d["e"]
+    eq = np.abs(red.lat) < 30
+    obs = (red.mean[eq] * red.n[eq, None]).sum(0) / red.n[eq].sum()
+    return obs, np.r_[e - np.gradient(e) / 2, e[-1] + np.gradient(e)[-1] / 2]
+
+
+def response():
+    """C06: the GRS's fine response, and the stretch between grid energies tested."""
+    z = basis()
+    edges = z["channel_edges"]
+    c = 0.5 * (edges[1:] + edges[:-1])
+    width = np.diff(edges)
+    fig, axes = plt.subplots(1, 3, figsize=(17, 4.8))
+    ax = axes[0]
+    side = list(z["cosines"]).index(0.0)
+    picks = [3, 8, 13, 18, 22]
+    for k, col in zip(picks, plt.cm.viridis(np.linspace(0, 0.9, len(picks)))):
+        ax.semilogy(c, z["deposits"][k, side] / width, c=col, lw=0.8,
+                    label=f"{z['energies'][k]:.2f} MeV")
+    ax.set(xlabel="deposit (MeV)", ylabel="accepted, per MeV per photon/cm2/s (cm2/MeV)",
+           title="Mono-energetic photons side-on, unbroadened", xlim=(0, 9), ylim=(1e-3, None))
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    ax = axes[1]
+    k = list(z["checks"]).index(2.614)
+    from mcstudio.mcnp_tally_reader import _broadened
+
+    percent = 100.0 * float(z["geb"]) / np.sqrt(0.662)
+    for j, (mu, col) in enumerate(zip(z["check_cosines"], ("C0", "C3", "C2"))):
+        name = {-1.0: "closed end", 0.0: "side-on", 1.0: "open end"}[float(mu)]
+        ax.plot(c, _broadened(z["check_deposits"][k, j], c, percent) / width, c=col,
+                lw=1.2, label=f"{name}: run at 2.614 MeV")
+        ax.plot(c, _broadened(z["check_stretched"][k, j], c, percent) / width, c=col,
+                ls="--", lw=1.0, label=f"{name}: stretched from the grid")
+    ax.set(xlabel="deposit (MeV)", ylabel="cm2/MeV, broadened",
+           title="The Th line: stretched between grid energies vs run directly", xlim=(0.3, 3))
+    ax.legend(fontsize=7)
+    ax.grid(alpha=0.3)
+    ax = axes[2]
+    for j, (mu, m) in enumerate(zip(z["check_cosines"], "o^s")):
+        tot = z["check_stretched"][:, j].sum(-1) / z["check_deposits"][:, j].sum(-1)
+        peak = []
+        for i, e in enumerate(z["checks"]):
+            sel = (c > e - 0.05) & (c < e + 0.02)
+            peak.append(z["check_stretched"][i, j, sel].sum() / z["check_deposits"][i, j, sel].sum())
+        ax.plot(z["checks"], tot, m + "-", c="C0", ms=4, label=f"all accepted, cos {mu:+g}")
+        ax.plot(z["checks"], peak, m + "--", c="C3", ms=4, label=f"full-energy peak, cos {mu:+g}")
+    ax.axhline(1, c="k", lw=0.7)
+    ax.set(xlabel="line energy (MeV)", ylabel="stretched / run directly",
+           title="The interpolation at five line energies", ylim=(0.85, 1.15))
+    ax.legend(fontsize=7, ncol=2)
+    ax.grid(alpha=0.3)
+    fig.suptitle(f"The GRS's response on a {len(z['energies'])}-energy x "
+                 f"{len(z['cosines'])}-direction grid, stretched in deposit between energies")
+    fig.tight_layout()
+    save(fig, "C06_fine_response")
+
+
+def leakfig():
+    """C07: the photons leaving the Moon, by what made them."""
+    z = basis()
+    labels = [str(x) for x in z["labels"]]
+    edges = z["leak_energy"]
+    c = 0.5 * (edges[1:] + edges[:-1])
+    width = np.diff(edges)
+    spectra = {k: z["leak_current"][i].sum(1) for i, k in enumerate(labels)}
+    named = {k for v in PRODUCERS.values() if v for k in v}
+    rest = [k for k in labels if k not in named and k != "total"]
+    groups = {g: sum(spectra[k] for k in (v if v else rest)) for g, v in PRODUCERS.items()}
+    colours = dict(zip(PRODUCERS, plt.cm.tab20(np.linspace(0, 1, 20))))
+    fig, axes = plt.subplots(1, 2, figsize=(15, 5.2), gridspec_kw={"width_ratios": [1.6, 1]})
+    ax = axes[0]
+    ax.semilogy(c, spectra["total"] / width, c="k", lw=0.8, label="all (untagged run)")
+    for g in ("O", "Si", "Fe capture", "Fe other", "Ca", "Ti", "Al", "Mg", "Th decay",
+              "K decay"):
+        ax.semilogy(c, groups[g] / width, c=colours[g], lw=0.7, label=g)
+    ax.set(xlabel="energy (MeV)", ylabel="photons/cm2/s/MeV leaving the surface",
+           title="Farside highlands, LP's modulation: the leakage split by FT TAG 4",
+           xlim=(0.3, 9), ylim=(1e-4, None))
+    ax.legend(fontsize=7, ncol=2)
+    ax.grid(alpha=0.3)
+    ax = axes[1]
+    bands = ((0.3, 0.6), (0.6, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 4.5), (4.5, 6.0),
+             (6.0, 7.0), (7.0, 9.0))
+    total = band_sums(spectra["total"], edges, bands)
+    bottom = np.zeros(len(bands))
+    x = np.arange(len(bands))
+    for g in PRODUCERS:
+        share = 100 * band_sums(groups[g], edges, bands) / total
+        ax.bar(x, share, 0.7, bottom=bottom, color=colours[g], label=g)
+        bottom += share
+    ax.set_xticks(x, [f"{lo:g}-{hi:g}" for lo, hi in bands], rotation=30)
+    ax.set(xlabel="band (MeV)", ylabel="share of the photons leaving (%)", ylim=(0, 100),
+           title="Who made the photons, by band")
+    ax.legend(fontsize=7, bbox_to_anchor=(1.01, 1), loc="upper left")
+    fig.tight_layout()
+    save(fig, "C07_leakage_by_producer")
+
+
+def basesfig():
+    """C08: the accepted spectrum, built from its bases, against the measurement."""
+    z = basis()
+    edges = z["channel_edges"]
+    c = 0.5 * (edges[1:] + edges[:-1])
+    width = np.diff(edges)
+    obs, e_edges = equator_measured()
+    e_c = 0.5 * (e_edges[1:] + e_edges[:-1])
+    colours = dict(zip(PRODUCERS, plt.cm.tab20(np.linspace(0, 1, 20))))
+    fig, axes = plt.subplots(2, 1, figsize=(13, 8), sharex=True,
+                             gridspec_kw={"height_ratios": [2.2, 1]})
+    ax = axes[0]
+    ax.semilogy(e_c, obs / np.diff(e_edges), c="k", lw=1.0, label="measured, |lat| < 30 deg")
+    ax.semilogy(c, z["model"][0] / width, c="C3", lw=1.0,
+                label="model: the Moon's photons, every basis summed")
+    for g in ("O", "Si", "Fe capture", "Fe other", "Ca", "Al", "Mg", "Ti", "annihilation",
+              "bremsstrahlung", "Th decay", "K decay"):
+        ax.semilogy(c, z["groups"][g][0] / width, c=colours[g], lw=0.6, label=g)
+    ax.axvspan(0, THRESHOLD, color="0.9", zorder=0)
+    ax.set(ylabel="counts / 32 s / MeV, accepted", ylim=(1, None),
+           title="The accepted spectrum at the equator, built from per-producer bases")
+    ax.legend(fontsize=7, ncol=3)
+    ax.grid(alpha=0.3)
+    ax = axes[1]
+    model_on_obs = np.diff(np.interp(e_edges, edges, np.r_[0, np.cumsum(z["model"][0])]))
+    ax.plot(e_c, 100 * model_on_obs / obs, c="C3", lw=0.9)
+    ax.axvspan(0, THRESHOLD, color="0.9", zorder=0)
+    ax.set(xlabel="energy (MeV)", ylabel="model / measured (%)", xlim=(0.2, 9), ylim=(0, 100),
+           title="The Moon's share, channel by channel: the rest does not come from the ground")
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    save(fig, "C08_accepted_bases")
+
+
+def windowsfig():
+    """C09: what is under each line window -- the measurement split by producer."""
+    z = basis()
+    edges = z["channel_edges"]
+    obs, e_edges = equator_measured()
+    colours = dict(zip(PRODUCERS, plt.cm.tab20(np.linspace(0, 1, 20))))
+    windows = list(WINDOWS.values())
+    measured_counts = band_sums(obs, e_edges, windows)
+    fig, ax = plt.subplots(figsize=(11, 5.2))
+    x = np.arange(len(windows))
+    bottom = np.zeros(len(windows))
+    for g in PRODUCERS:
+        share = 100 * band_sums(z["groups"][g][0], edges, windows) / measured_counts
+        ax.bar(x, share, 0.6, bottom=bottom, color=colours[g], label=g)
+        for i, v in enumerate(share):
+            if v > 4:
+                ax.text(i, bottom[i] + v / 2, f"{g} {v:.0f}%", ha="center", va="center",
+                        fontsize=7)
+        bottom += share
+    ax.bar(x, 100 - bottom, 0.6, bottom=bottom, color="0.85", hatch="//",
+           label="not from the ground (measured - model)")
+    ax.set_xticks(x, [f"{k} ({lo}-{hi} MeV)" for k, (lo, hi) in WINDOWS.items()])
+    ax.set(ylabel="share of the measured counts in the window (%)", ylim=(0, 100),
+           title="What the line windows hold at the equator (farside-highland model)")
+    ax.legend(fontsize=7, bbox_to_anchor=(1.01, 1), loc="upper left")
+    fig.tight_layout()
+    save(fig, "C09_line_windows")
+
+
 def band_sums(spectra, edges, bands):
     """Sum channel spectra (rows) into energy *bands* by channel centre."""
     c = 0.5 * (edges[1:] + edges[:-1])
@@ -470,7 +674,8 @@ def orientation():
 
 
 FIGS = {"angular": angular, "orientation": orientation, "gcrfield": gcrfield, "bands": bands,
-        "direct": directfig}
+        "direct": directfig, "response": response, "leakage": leakfig, "bases": basesfig,
+        "windows": windowsfig}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:

@@ -27,8 +27,8 @@ phaseB_model_spectra.py, the MCNP spectra of Th, U and K behind B10-B13: those
 figures say so and are skipped until its model_spectra.npz is on the data drive.
 Phase C's figures read phaseC_angular_response.py's MCNP table
 (angular_response.json), phaseC_gcr_field.py's (gcr_field.npz) and
-phaseC_gcr_direct.py's (gcr_direct.npz), which are likewise not run from here;
-C02-C05 also read the mission cache.
+phaseC_gcr_direct.py's (gcr_direct.npz) and phaseC_basis.py's (basis.npz),
+which are likewise not run from here; C02-C09 also read the mission cache.
 
 Numbers quoted in docs/lunar-maps/notes.md come from these figures' scripts or
 from the library calls the notes name beside them.
@@ -121,6 +121,10 @@ FIGURES = {
     "phaseC/C03_lunar_field": ("phaseC_figures.py", "gcrfield"),
     "phaseC/C04_band_asymmetry": ("phaseC_figures.py", "bands"),
     "phaseC/C05_direct_cosmic_rays": ("phaseC_figures.py", "direct"),
+    "phaseC/C06_fine_response": ("phaseC_figures.py", "response"),
+    "phaseC/C07_leakage_by_producer": ("phaseC_figures.py", "leakage"),
+    "phaseC/C08_accepted_bases": ("phaseC_figures.py", "bases"),
+    "phaseC/C09_line_windows": ("phaseC_figures.py", "windows"),
 }
 
 #: Figures that read the RDR record table (rdr_table.py); it is built first
