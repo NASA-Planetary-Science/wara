@@ -125,6 +125,7 @@ FIGURES = {
     "phaseC/C07_leakage_by_producer": ("phaseC_figures.py", "leakage"),
     "phaseC/C08_accepted_bases": ("phaseC_figures.py", "bases"),
     "phaseC/C09_line_windows": ("phaseC_figures.py", "windows"),
+    "phaseC/C10_sensitivity": ("phaseC_figures.py", "sensitivity"),
 }
 
 #: Figures that read the RDR record table (rdr_table.py); it is built first

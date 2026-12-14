@@ -1351,3 +1351,86 @@ what phase B's background terms do empirically. Two further results:
 
 Scripts: `phaseC_basis.py` (MCNP: one tagged cascade, three decay runs, 290 mono
 beams, about 25 min) and `phaseC_figures.py` (C06–C09).
+
+### 2026-12-14 — Phase C, step 6: the phase B sensitivity with the full instrument
+
+**Method.** Phase B's sensitivity used `BGO_PHOTOPEAK`, the bare crystal's
+full-energy peak in an isotropic flux: 20.79 cm² at 2.6145 MeV and 27.00 at
+1.4608 MeV. The model now has three things that table lacks:
+- the BC-454 veto at 55 keV;
+- the phototubes fitted to the ground calibration (4.11 and 6.16 g/cm²; steps 1–2);
+- the direction of the flux. The uncollided line flux of eq. A5 arrives from the
+  lunar disc with uniform radiance, and the disc's direction to the GRS axis follows
+  latitude.
+
+From the step 1–2 beams (21 directions per line), the photopeak area is averaged over
+the disc at 100 km. Nadir is at cosine ∓sin λ to the axis, and the result is
+averaged over the two spin orientations: the even part, which phase A's orientation
+correction leaves in the data. The table is `GRS_LINE_AREA` in
+`wara.planetary.lp_lines`.
+
+`direction_factor` is that area divided by `BGO_PHOTOPEAK`:
+
+| | Th 2.6145 MeV | K 1.4608 MeV |
+|---|---|---|
+| equator | 0.979 | 0.991 |
+| 45° | 0.942 | 0.946 |
+| poles | 0.933 | 0.937 |
+
+Two parts contribute:
+- **Veto and tubes, everywhere.** The isotropic area with them is 20.02 cm² for Th
+  (0.963) and 26.36 for K (0.976).
+- **The disc's direction, by latitude.** At the equator the disc is side-on, the
+  GRS's most sensitive direction, which gives back 1.6 %. Toward the poles it sits
+  over one end or the other, through the tubes.
+
+`line_abundances(..., direction=True)` applies it per pixel (`with_direction`).
+- **Th.** It divides by the Th factor.
+- **K.** Its row is the 40K amplitude minus Th's chain lines in the K region, and the
+  two parts change by different factors. So a third row (the 40K amplitude alone) is
+  projected, and K = k_line/f_K − (k_line − k)/f_Th. A test recovers Th and K exactly
+  from a synthetic spectrum built with the instrument's factors at 75°.
+
+**Result (C10).** The abundances rise by 2 % at the equator and 7 % at the poles. On
+the comparison maps (least squares, ours = k·theirs + c; the instrument's K
+recomputed, 172 → 182 ppm):
+
+| ours against | phase B (isotropic) | step 6 |
+|---|---|---|
+| Th, Prettyman 2006 | 0.747 | 0.775 |
+| Th, Lawrence 2000 | 0.786 | 0.816 |
+| Th, Kaguya | 1.076 | 1.118 |
+| K, Prettyman 2006 | 0.671 | 0.691 |
+| K, Kaguya | 1.002 | 1.034 |
+
+As geometric-mean slopes, symmetric in which map carries the noise:
+- Th: 0.764 → 0.794 against Prettyman, 1.118 → 1.162 against Kaguya;
+- K: 0.702 → 0.726 against Prettyman, 1.114 → 1.151 against Kaguya.
+
+**What it settles about the scale.**
+- **The full instrument does not explain the 0.75.** It moves our scale 3 points
+  toward the published one, out of 25. Phase B said the remaining gap waited on plan
+  1.2's BGO model. That model is now built and calibrated on the ground lines, and
+  the gap is still 0.78.
+- **Kaguya was between us and the PDS; it is now below us.** Its Ge spectrometer was
+  calibrated independently and reads 0.86–0.89× ours (geometric 1/1.16). Our
+  sensitivity is therefore bracketed: the published LP scale is 22 % lower than ours,
+  Kaguya's 14 % higher. The lunar-only basis of step 4 says why a line fit and a
+  window disagree: under the Th line at the equator, 98 % of the counts are not Th.
+- **Latitude.** Within 15° bands, our Th against Kaguya's falls toward the poles
+  under the isotropic sensitivity, from 1.14 at the equator to 0.96 at 60–75°N. The
+  direction-resolved sensitivity takes out about 0.07 of that, roughly half the
+  trend. Polar bands hold little Th range, so their slopes carry the larger error.
+  Kaguya's own latitude response (a Ge crystal on a three-axis-stabilised spacecraft)
+  is not modelled here.
+
+Scripts: `phaseC_figures.py` (C10, which reads phase B's maps and the step 1–2 table).
+`GRS_LINE_AREA` comes from `phaseC_angular_response.py`'s table; `direction_factor`,
+`with_direction` and `line_abundances(direction=True)` are in `lp_lines`, with the
+example `example_lp_line_abundances.py` step 5.
+
+**Phase C status.** Steps 1–4 and 6 are done. Step 5, the instrument in 3D, is left,
+along with two open items:
+- the non-lunar 40–65 % of the counts: the spacecraft and the instrument's
+  activation;
+- the >4 MeV part of the spin-flip asymmetry that the Moon does not give (step 3).

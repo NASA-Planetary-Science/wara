@@ -156,6 +156,54 @@ def photopeak_area(energy):
     return np.interp(energy, BGO_PHOTOPEAK[:, 0], BGO_PHOTOPEAK[:, 1])
 
 
+#: The LP GRS's photopeak area for the Moon's uncollided line flux, by
+#: latitude, cm2: ``(latitude deg, at 2.6145 MeV, at 1.4608 MeV)``. The full
+#: instrument -- the BC-454 veto at 55 keV and the phototubes fitted to the
+#: ground calibration (Feldman et al. 2004, figs. 9-10) -- in parallel beams
+#: from 21 directions, averaged over the lunar disc at 100 km (uniform
+#: radiance, as eq. A5 has it) with nadir at cosine ``-+sin(lat)`` to the
+#: axis, and over the two spin orientations: the even part, which the
+#: orientation correction (phase A) leaves. Symmetric in latitude.
+#: ``analysis/lunar/phaseC_angular_response.py`` (2e5 photons a beam,
+#: statistical error < 0.7 %); lab notes, phase C step 6.
+GRS_LINE_AREA = np.array([
+    (0, 20.344, 26.770), (5, 20.325, 26.738), (10, 20.273, 26.651),
+    (15, 20.195, 26.522), (20, 20.099, 26.362), (25, 19.992, 26.184),
+    (30, 19.880, 26.001), (35, 19.772, 25.828), (40, 19.675, 25.674),
+    (45, 19.594, 25.549), (50, 19.526, 25.449), (55, 19.472, 25.373),
+    (60, 19.433, 25.323), (65, 19.407, 25.296), (70, 19.395, 25.289),
+    (75, 19.392, 25.291), (80, 19.391, 25.295), (85, 19.391, 25.296),
+    (90, 19.391, 25.296)])
+_LINE_AREA_E = (2.6145, 1.4608)
+
+
+def direction_factor(element, latitude):
+    """How much the full instrument, seen from orbit, changes the isotropic
+    sensitivity: :data:`GRS_LINE_AREA` at *latitude* over
+    :data:`BGO_PHOTOPEAK` at the element's line (``"Th"`` 2.6145 MeV,
+    ``"K"`` 1.4608 MeV). Divide an isotropic abundance by it."""
+    column = 1 if element == "Th" else 2
+    energy = _LINE_AREA_E[column - 1]
+    lat = np.abs(np.asarray(latitude, float))
+    return np.interp(lat, GRS_LINE_AREA[:, 0], GRS_LINE_AREA[:, column]) / photopeak_area(energy)
+
+
+def with_direction(th, k, k_line, latitude):
+    """Th and K with the direction-resolved sensitivity, from the isotropic
+    ones: ``(th, k)``.
+
+    Th scales by ``1 / f_Th``. K does not simply scale: its row is the 40K
+    line *minus* what Th's chain puts in the K region (``beta * Th``), and
+    the two sides change by different factors. *k_line* is the 40K line's
+    amplitude alone, ``k + beta * th``, so ``k = k_line / f_K - beta th /
+    f_Th``, both chains' K-region lines taking K's factor.
+    """
+    f_th = direction_factor("Th", latitude)
+    f_k = direction_factor("K", latitude)
+    th, k, k_line = (np.asarray(x, float) for x in (th, k, k_line))
+    return th / f_th, k_line / f_k - (k_line - k) / f_th
+
+
 _CHAIN_BRANCH = {"208Tl": 0.3594}   # 212Bi -> 208Tl; every other member ~1
 
 
@@ -433,14 +481,16 @@ def contrast(mean, var, n, rate, high=0.05, low=0.5, min_records=30):
 
 def abundance_rows(energy, weights, th_shape, k_shape, altitude_km=100.0,
                    composition=None, th_per_u=TH_PER_U, th_region=TH_REGION,
-                   k_region=K_REGION):
+                   k_region=K_REGION, k_line=False):
     """The two rows that turn one spectrum into ``(Th ppm, K ppm)``.
 
     Th: the emitter template's coefficient in the Th region. K: the 40K
     coefficient in the K region minus what Th's own chain (228Ac, and U by
     ratio) puts there, ``beta * Th`` -- folded into the row, so the K row is
     still one linear functional of the spectrum. *weights* (per channel,
-    e.g. 1 / the mean spectrum) set the least-squares weighting.
+    e.g. 1 / the mean spectrum) set the least-squares weighting. With
+    *k_line*, a third row: the 40K line alone, before Th's share comes off
+    (what :func:`with_direction` needs).
     """
     e = np.asarray(energy, float)
     w = np.asarray(weights, float)
@@ -458,7 +508,7 @@ def abundance_rows(energy, weights, th_shape, k_shape, altitude_km=100.0,
     pk[sel] = _projector(d, w[sel])[0]
     beta = float(pk @ t_thk)
     rows[1] = pk - beta * rows[0]
-    return rows
+    return np.vstack([rows, pk]) if k_line else rows
 
 
 @dataclass
@@ -474,6 +524,9 @@ class LineAbundances:
     shapes: dict
     rows: np.ndarray
     periods: tuple
+    #: Whether the direction-resolved sensitivity (:func:`with_direction`)
+    #: is in.
+    direction: bool = False
 
     def as_map(self, element):
         from .lp_mission import PixelTable
@@ -486,7 +539,8 @@ class LineAbundances:
 
 def line_abundances(mission, bounds, energy, orientation=None,
                     periods=("high1", "high2"), altitude_km=100.0,
-                    composition=None, th_per_u=TH_PER_U, min_records=10):
+                    composition=None, th_per_u=TH_PER_U, min_records=10,
+                    direction=False):
     """Th and K maps on *bounds* from the mission's spectra.
 
     1. :func:`~wara.planetary.lp_reduce.reduce_pixels` for the pixel means;
@@ -495,7 +549,9 @@ def line_abundances(mission, bounds, energy, orientation=None,
        the data's own Th-rich minus Th-poor, no outside map involved;
     3. :func:`abundance_rows`, weighted by the mission-summed spectrum;
     4. :func:`~wara.planetary.lp_reduce.project_pixels` for values and the
-       record-spread errors.
+       record-spread errors;
+    5. with *direction*, the full instrument's sensitivity by latitude
+       (:func:`with_direction`); errors scale with the line's own factor.
     """
     from .lp_reduce import project_pixels, reduce_pixels
 
@@ -511,19 +567,29 @@ def line_abundances(mission, bounds, energy, orientation=None,
     k_shape, _ = fit_shape(e, diff, K_REGION, (THORIUM,), variance=dvar,
                            altitude_km=altitude_km)
     rows = abundance_rows(e, 1.0 / np.maximum(total, 1e-9), th_shape, k_shape,
-                          altitude_km, composition, th_per_u)
+                          altitude_km, composition, th_per_u, k_line=direction)
     mean, err, n = project_pixels(mission, bounds, e, rows, orientation, periods)
     bad = n < min_records
     mean[bad] = np.nan
     err[bad] = np.nan
-    return LineAbundances(np.asarray(bounds), mean[:, 0], err[:, 0],
-                          mean[:, 1], err[:, 1], n,
-                          {"Th": th_shape, "K": k_shape}, rows, tuple(periods))
+    th, k = mean[:, 0], mean[:, 1]
+    th_err, k_err = err[:, 0], err[:, 1]
+    if direction:
+        b = np.asarray(bounds, float)
+        lat = 0.5 * (b[:, 0] + b[:, 1])
+        th, k = with_direction(th, k, mean[:, 2], lat)
+        th_err = th_err / direction_factor("Th", lat)
+        k_err = k_err / direction_factor("K", lat)
+        rows = rows[:2]
+    return LineAbundances(np.asarray(bounds), th, th_err, k, k_err, n,
+                          {"Th": th_shape, "K": k_shape}, rows, tuple(periods),
+                          direction)
 
 
 __all__ = [
     "ACCUMULATION_S",
     "BGO_PHOTOPEAK",
+    "GRS_LINE_AREA",
     "K_REGION",
     "LUNAR_SOIL",
     "MOON_RADIUS_KM",
@@ -541,6 +607,7 @@ __all__ = [
     "abundance_rows",
     "contrast",
     "contrast_groups",
+    "direction_factor",
     "emitter_template",
     "fit_region",
     "fit_shape",
@@ -551,4 +618,5 @@ __all__ = [
     "oxide_composition",
     "photopeak_area",
     "surface_line_flux",
+    "with_direction",
 ]

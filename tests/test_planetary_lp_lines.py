@@ -64,6 +64,32 @@ def test_abundance_rows_recover_th_and_k_through_the_interferences():
         assert got == pytest.approx([th, k], rel=1e-5)
 
 
+def test_direction_factor_is_the_full_instrument_over_the_isotropic_bgo():
+    # At the equator the disc is side-on and nearly the isotropic area; at the
+    # pole it looks out of an end, through the tubes: 6-7 % less.
+    assert L.direction_factor("Th", 0.0) == pytest.approx(20.344 / 20.79)
+    assert L.direction_factor("K", -90.0) == pytest.approx(25.296 / 27.00)
+    assert L.direction_factor("Th", 30.0) == L.direction_factor("Th", -30.0)
+
+
+def test_with_direction_recovers_th_and_k_seen_through_the_instrument():
+    lat = 75.0
+    f_th, f_k = L.direction_factor("Th", lat), L.direction_factor("K", lat)
+    t_th = L.emitter_template(L.THORIUM, L.TH_REGION, SHAPE, E)
+    t_thk = L.emitter_template(L.THORIUM, L.K_REGION, SHAPE, E)
+    t_k = L.emitter_template(L.POTASSIUM, L.K_REGION, SHAPE, E)
+    weights = 1.0 / (40.0 - 8.0 * E)
+    rows = L.abundance_rows(E, weights, SHAPE, SHAPE, k_line=True)
+    th, k = 6.0, 2500.0
+    # The instrument at 75 deg: each region's lines by that line's factor.
+    spectrum = (th * (f_th * t_th + f_k * t_thk) + k * f_k * t_k
+                + 40.0 - 8.0 * E)
+    iso = rows @ spectrum
+    assert iso[0] == pytest.approx(th * f_th, rel=1e-5)
+    got = L.with_direction(iso[0], iso[1], iso[2], lat)
+    assert np.allclose(got, (th, k), rtol=1e-5)
+
+
 def test_fit_shape_finds_offset_and_resolution():
     true = L.LineShape(0.012, 0.11)
     t = L.emitter_template(L.THORIUM, WIDE, true, E)

@@ -173,6 +173,21 @@ res = line_abundances(m, read_special("thoriumhigh").bounds, E, R)
 th_map, k_map = res.as_map("Th"), res.as_map("K")
 ```
 
+**The full instrument, by latitude.** `BGO_PHOTOPEAK` is the bare crystal in an
+isotropic flux. From orbit, the uncollided line flux comes from the lunar disc,
+whose direction to the GRS axis follows latitude. The flight instrument also has its
+anticoincidence shield and phototubes. `GRS_LINE_AREA` holds the photopeak area of
+that full model (MCNP, veto at 55 keV, tubes fitted to the ground calibration),
+averaged over the disc and over the two spin orientations. `direction_factor`
+divides it by the isotropic area: 0.98 (Th) and 0.99 (K) at the equator, and 0.93
+and 0.94 at the poles. `line_abundances(..., direction=True)` applies it per pixel
+through `with_direction`. That is exact for K too, whose row subtracts Th's chain
+lines at their own factor.
+
+```python
+full = line_abundances(m, read_special("thoriumhigh").bounds, E, R, direction=True)
+```
+
 **The instrument's own K.** 40K in the instrument adds the same 1.461 MeV
 rate everywhere. `instrumental_k` measures it from the map itself. Lunar K and Th
 lie on one line, fixed by the Apollo soils and the feldspathic meteorites
@@ -188,6 +203,6 @@ k = res.k - offset
 
 On the 2° pixels the scatter against the PDS maps is at the statistical level
 (0.34 ppm Th per pixel). The modelled sensitivity puts both Th and K at about
-0.75 times the published maps. That scale is an open result of the lunar-maps
+0.75 times the published maps (0.78 and 0.69 with `direction=True`). That scale is an open result of the lunar-maps
 project, not a setting; see its notes. `examples/planetary/example_lp_line_abundances.py`
 runs these steps.

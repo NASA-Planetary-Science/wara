@@ -49,6 +49,16 @@ offset, (a, b), (sa, sb) = L.instrumental_k(res.th, res.k, rank=pds_th)
 print(f"K = {a:.0f} + {b:.0f} Th (ours) against {sa:.0f} + {sb:.0f} Th (soils): "
       f"instrumental K {offset:.0f} ppm")
 
+# 5. The full instrument from orbit -- veto, phototubes, the disc's direction --
+#    instead of the isotropic BGO: 2 % less sensitive at the equator, 7 % at
+#    the poles, so the abundances rise by as much.
+for lat in (0, 45, 90):
+    print(f"lat {lat:2d}: sensitivity x {L.direction_factor('Th', lat):.3f} (Th), "
+          f"x {L.direction_factor('K', lat):.3f} (K)")
+full = line_abundances(m, pds.bounds, E, R, direction=True)
+k6, _ = np.polyfit(pds.values[g], full.th[g], 1)
+print(f"with the full instrument: ours = {k6:.3f} x Lawrence")
+
 fig, axes = plt.subplots(1, 2, figsize=(12, 3.6))
 plot_map(res.as_map("Th"), ax=axes[0], cmap="inferno", vmin=0, vmax=10, title="Th, this work")
 plot_map(pds, ax=axes[1], cmap="inferno", vmin=0, vmax=10, title="Th, Lawrence et al. (2000)")

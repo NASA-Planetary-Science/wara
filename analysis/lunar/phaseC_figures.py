@@ -415,6 +415,97 @@ def windowsfig():
     save(fig, "C09_line_windows")
 
 
+def step6():
+    """Phase B's maps redone with the direction-resolved sensitivity, beside
+    the isotropic ones, and every map they are compared with on our pixels."""
+    if "step6" not in _cache:
+        from dataclasses import replace
+
+        import phaseB_figures as B
+
+        from wara.planetary import lp_lines as L
+        from wara.planetary.lp_mission import LPGrsMission, energy_scale
+
+        d = B.data()
+        bounds = d["lawrence"].bounds
+        res = L.line_abundances(LPGrsMission.open(), bounds, energy_scale(),
+                                measured()["orient"], direction=True)
+        k_inst = L.instrumental_k(res.th, res.k, d["red"].n, rank=d["pret"]["Th"].values)
+        res = replace(res, k=res.k - k_inst[0])
+        ours = d["res"].as_map("Th")
+        b = np.asarray(bounds, float)
+        _cache["step6"] = {
+            "iso": d["res"], "new": res, "k_inst": (d["k_inst"][0], k_inst[0]),
+            "lat": 0.5 * (b[:, 0] + b[:, 1]),
+            "refs": {"Th": {"Prettyman 2006": d["pret"]["Th"].values,
+                            "Lawrence 2000": d["lawrence"].values,
+                            "Kaguya": d["kaguya"]["Th"].to_pixels(ours).values},
+                     "K": {"Prettyman 2006": d["pret"]["K"].values,
+                           "Kaguya": d["kaguya"]["K"].to_pixels(ours).values}}}
+    return _cache["step6"]
+
+
+def slope_of(ref, ours, sel=None):
+    """``ours = k ref + c`` by least squares on the finite pixels (as phase B)."""
+    g = np.isfinite(ref) & np.isfinite(ours)
+    if sel is not None:
+        g &= sel
+    k, c = np.polyfit(ref[g], ours[g], 1)
+    return k, c
+
+
+def sensitivity():
+    """C10: phase B's sensitivity with the full instrument, by latitude."""
+    from wara.planetary import lp_lines as L
+
+    z = step6()
+    lat = np.linspace(-90, 90, 181)
+    fig, axes = plt.subplots(1, 3, figsize=(17, 4.8))
+    ax = axes[0]
+    for el, c in (("Th", "C3"), ("K", "C0")):
+        ax.plot(lat, L.direction_factor(el, lat), c=c, label=f"{el}: full GRS from orbit / isotropic BGO")
+    ax.axhline(1, c="k", lw=0.7)
+    ax.set(xlabel="latitude (deg)", ylabel="photopeak area ratio",
+           title="The sensitivity phase B used, corrected: veto, tubes, the disc's direction")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    ax = axes[1]
+    edges = np.arange(-90, 91, 15)
+    mid = 0.5 * (edges[1:] + edges[:-1])
+    ref = z["refs"]["Th"]["Kaguya"]
+    for label, res, ls in (("isotropic (phase B)", z["iso"], "--"),
+                           ("direction-resolved (step 6)", z["new"], "-")):
+        k = []
+        for lo, hi in itertools.pairwise(edges):
+            sel = (z["lat"] >= lo) & (z["lat"] < hi)
+            k.append(slope_of(ref, res.th, sel)[0] if sel.sum() > 30 else np.nan)
+        ax.plot(mid, k, "o" + ls, c="C3", ms=4, label=f"Th, {label}")
+    ax.set(xlabel="latitude band centre (deg)", ylabel="slope of ours on Kaguya, within the band",
+           title="Against Kaguya's independent scale, band by band (poles: little Th range)")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    ax = axes[2]
+    ax.axis("off")
+    rows = []
+    for el in ("Th", "K"):
+        for name, r in z["refs"][el].items():
+            a = slope_of(r, getattr(z["iso"], el.lower()))
+            b = slope_of(r, getattr(z["new"], el.lower()))
+            rows.append([f"{el} on {name}", f"{a[0]:.3f} x {a[1]:+.3g}", f"{b[0]:.3f} x {b[1]:+.3g}"])
+    rows.append(["instrument's own K (ppm)", f"{z['k_inst'][0]:.0f}", f"{z['k_inst'][1]:.0f}"])
+    t = ax.table(cellText=rows, colLabels=["ours against", "isotropic (phase B)", "step 6"],
+                 loc="center", cellLoc="left", colWidths=[0.44, 0.28, 0.28])
+    t.auto_set_font_size(False)
+    t.set_fontsize(9)
+    t.scale(1, 1.6)
+    ax.set_title("Least-squares scale, ours = k x theirs + c")
+    for r in rows:
+        print("  ".join(r))
+    fig.suptitle("Phase C step 6: the phase B sensitivity with the full instrument")
+    fig.tight_layout()
+    save(fig, "C10_sensitivity")
+
+
 def band_sums(spectra, edges, bands):
     """Sum channel spectra (rows) into energy *bands* by channel centre."""
     c = 0.5 * (edges[1:] + edges[:-1])
@@ -675,7 +766,7 @@ def orientation():
 
 FIGS = {"angular": angular, "orientation": orientation, "gcrfield": gcrfield, "bands": bands,
         "direct": directfig, "response": response, "leakage": leakfig, "bases": basesfig,
-        "windows": windowsfig}
+        "windows": windowsfig, "sensitivity": sensitivity}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:
