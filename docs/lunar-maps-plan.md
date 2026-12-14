@@ -352,7 +352,7 @@ control second.
 |---|---|---|---|
 | 0 | `data_root()`, readers + downloads (§2), `LunarMap`, notes skeleton | — | 1 week |
 | A | 1.1 reduction, checked against Level-1; ground-track 3D — **done 2026-12-13**: RDR lacks the orientation correction (measured from the spin flip); Level-1 reproduced in the high periods | 0 | 1–2 weeks |
-| B | 1.4 Th/K maps from peak analysis | A, existing BGO model | 1 week |
+| B | 1.4 Th/K maps from peak analysis — **built 2026-12-13, scale open**: line fits with a modelled sensitivity; scatter statistical, but 0.75× the PDS scale for Th and K (Kaguya: 0.86× ours). Closes with 1.2's BGO model | A, existing BGO model | 1 week |
 | C | 1.2 BGO model (veto, background, basis spectra); instrument 3D | — (parallel with A) | 2 weeks + runs |
 | D | 2.3 Diviner temperature (Use 1: thermal-capture corrections in MCNP and the emulator; Use 2: ice-stability maps and the H fusion test), then 1.3 emulator (≈ 9–12 h MCNP) and 1.5 neutron inversions | C | 2–3 weeks |
 | E | 1.6 full unmixing + validation | B, D | 2 weeks |

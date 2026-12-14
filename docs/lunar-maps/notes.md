@@ -181,6 +181,50 @@ orientation correction. Its north–south asymmetry reverses with the flip.
 ### 3.3 Regolith temperature from Diviner
 ### 3.4 Composition emulator
 ### 3.5 Th and K by peak analysis
+
+Implementation: `wara.planetary.lp_lines` (phase B). The route is Lawrence et al.
+(2000), changed in two places.
+
+**1. A line fit replaces the window.** Lawrence et al. (2000) sum every count in
+2.5–2.7 MeV and call the pixel with the fewest 0 ppm (their assumption 2). Here each line
+is a Gaussian on a polynomial continuum, fitted in every pixel.
+
+- **Th:** 2.614 MeV (208Tl). Fit over 2.40–2.95 MeV with a straight continuum and the
+  2.754 MeV line free.
+- **K:** 1.461 MeV (40K). Fit over 1.25–1.95 MeV with a quadratic continuum and the Mg
+  1.369 and Si 1.779 inelastic lines free.
+
+The other lines of the Th and U chains (228Ac 1.459/1.588/1.630; 214Bi 1.120–1.847,
+2.204, 2.448) are not free parameters. They are part of a per-ppm Th template, with U
+at Th/3.7.
+
+The line shape is measured once per region on the **contrast spectrum**: the
+pixel-weighted mean of the 5 % of pixels with the highest 2.5–2.7 MeV rate, minus that of
+the lowest 50 % (`contrast`, `fit_shape`). The shape is one energy offset and one
+resolution (FWHM = r·√E). With the shape fixed, each abundance is linear in the counts.
+Every element is then one row of 512 weights (`abundance_rows`). The K row has the
+Th-chain contribution folded in as `−β·(Th row)`, where β is the K row applied to the
+Th template.
+
+`project_pixels` applies the rows to every orientation-corrected 32-s record. It
+averages per pixel and takes the error from the record-to-record spread, which keeps
+the channel-to-channel covariance.
+
+**2. A modelled sensitivity replaces the empirical constant.** Photopeak counts per
+32 s per ppm = 32 s × Φ × A_pk. Th gives 8.37 and K gives 0.0189 per ppm.
+
+- **Φ, the uncollided line flux at 100 km per ppm.** Lawrence et al. (2000), eq. A5:
+  Φ = q/(2μ)·[1 − √(1 − (R/(R+h))²)].
+  - q = (N_A/M)·10⁻⁶·(isotopic fraction)·(ln 2/T½)·I, from wara's
+    `Natural_radiation.csv`, with 208Tl lines times 0.3594.
+  - μ = NIST mass attenuation for a representative soil: 0.0388 cm²/g at 2.614 MeV and
+    0.0521 at 1.461 MeV.
+  - The density cancels. With their own constants the function returns their 0.0124
+    exactly (a test). With ours it gives 0.0126 for Th.
+- **A_pk, the BGO photopeak area for an isotropic flux.** From mcstudio's MCNP model of
+  the instrument, run without energy broadening: 20.79 cm² at 2.6145 MeV and 27.00 at
+  1.4608 MeV (`analysis/lunar/phaseB_bgo_response.py`, 2×10⁶ histories, table
+  `BGO_PHOTOPEAK`).
 ### 3.6 Neutron-derived Sm+Gd, H, mean atomic mass
 ### 3.7 Full spectral unmixing
 ### 3.8 Low-altitude deconvolution with LOLA terrain
@@ -199,6 +243,21 @@ orientation correction. Its north–south asymmetry reverses with the flip.
   dead time, gain, GCR, solid angle (eq. 6), data sets and gaps (Tables 4–5), and the
   latitude correction (sec. 3.3.5). Local copy: `docs/Planetary Nuclear Spectroscopy/Lunar
   prospector/`.
+
+- Lawrence, D. J., et al. (2000), Thorium abundances on the lunar surface, *J. Geophys.
+  Res.*, 105(E8), 20307–20331, doi:10.1029/1999JE001177. The window method, eq. 1–4, and
+  the flux per ppm (appendix A, eq. A5).
+- Gillis, J. J., B. L. Jolliff and R. L. Korotev (2004), Lunar surface geochemistry:
+  Global concentrations of Th, K, and FeO as derived from Lunar Prospector and
+  Clementine data, *Geochim. Cosmochim. Acta*, 68, 3791–3805,
+  doi:10.1016/j.gca.2004.03.024. Landing-site soil averages (table 1).
+- Prettyman, T. H., et al. (2006), Elemental composition of the lunar surface: Analysis
+  of gamma ray spectroscopy data from Lunar Prospector, *J. Geophys. Res.*, 111, E12007,
+  doi:10.1029/2005JE002656. The Level-5 maps; collided and uncollided gamma rays (sec.
+  3).
+- Hubbell, J. H., and S. M. Seltzer, X-ray mass attenuation coefficients (NIST Standard
+  Reference Database 126), physics.nist.gov/PhysRefData/XrayMassCoef: μ/ρ for O, Na,
+  Mg, Al, Si, K, Ca, Ti and Fe at 1.00, 1.25, 1.50, 2.00 and 3.00 MeV.
 
 ## Log
 
@@ -707,3 +766,211 @@ phase C on (the forward model) belongs in mcstudio and will be referenced from h
 - The scripts were brought up to wara's lint rules. Network retries now catch `OSError`
   only, and the figure index holds tuples. The figure sections touched were re-run and
   reproduce their outputs.
+
+### 2026-12-13 — Phase B: Th and K by line analysis
+
+What was built:
+- **wara `lp_lines`:**
+  - the sensitivity chain: `surface_line_flux`, `mass_attenuation`, `Emitter` with
+    `THORIUM`, `URANIUM` and `POTASSIUM`, `photopeak_area`;
+  - the line fit: `LineShape`, `LineRegion`, `emitter_template`, `fit_shape`,
+    `fit_region`, `contrast`, `abundance_rows`;
+  - `line_abundances`, which runs the whole chain.
+- **wara `lp_reduce.project_pixels`:** per-pixel means of linear functionals, with
+  record-spread errors.
+- **Tests, docs and example:** 10 tests, 1.5 s in all; RTD section "Th and K from the
+  spectra"; `examples/planetary/example_lp_line_abundances.py`.
+- **Scripts:** `phaseB_bgo_response.py` (MCNP through mcstudio, ~90 s; 46 decks and
+  outputs on `<data_root>/mcnp/phaseB`), `phaseB_model_spectra.py` (MCNP model spectra
+  of Th, U and K, ~8 min, on `<data_root>/mcnp/phaseB/spectra`) and `phaseB_figures.py`
+  (B01–B13), indexed in `reproduce.py`.
+
+All numbers are for the high-altitude periods (high1 + high2, orientation-corrected) on
+the team's 2° equal-area pixels (11 306). The comparison maps are on the same pixels:
+
+- Lawrence et al. (2000), PDS special product `thoriumhigh`;
+- Prettyman et al. (2002), special product `potassium2d`;
+- Prettyman et al. (2006), Level 5;
+- Kaguya GRS.
+
+**1. The window method is reproduced first.** On Lawrence's pixels our 2.5–2.7 MeV rate
+runs 122.3–205.7 counts/32 s. They give 115–194; the ratio 0.94–0.95 is the
+Level-1/RDR scale of phase A. With their 6.9 counts/ppm and the minimum pixel at 0, the
+fit is ours = 1.070 × theirs, r = 0.992, with a 0.28 ppm rms difference against a 0.20
+ppm statistical error. The 1.070 is that same count scale (1/0.954 = 1.048) and 2 %
+more.
+
+**2. The BGO response (fig. B01).** MCNP gives a photopeak area of 20.8 cm² at 2.614 MeV
+for an isotropic flux. A deposit of any size is 44.3 cm². With the model's resolution,
+0.0854·√E, the window holds 18.7 cm², against Lawrence's a·ε = 54 × 0.322 = 17.4 cm²
+(+7.7 %). The whole difference is the resolution. With the FWHM measured from the data in
+item 3, 0.1025·√E (σ = 70.4 keV at 2.6145 MeV), the 2.5–2.7 MeV window spans −1.62σ to
++1.22σ of the peak and keeps 83.6 % of it: 20.79 × 0.836 = 17.38 cm², against
+Lawrence's 17.39. His ε = 0.322 is therefore the photopeak fraction that survives the
+window. MCNP and his 54 cm² agree on the area that sees full-energy photons, as long as
+the source is isotropic. Our line fit integrates the whole Gaussian, so our
+sensitivities use the photopeak areas: 20.79 cm² (Th) and 27.00 cm² (K). Lawrence (2000)
+gives no K counterpart, because his K came from other work.
+
+**3. Measure the line shape on the contrast spectrum, not on the mission sum (figs. B02,
+B03).** On the mission sum, which is mostly highland, the Th peak is a few % of the
+continuum. There the fitted offset wanders from −20 to +66 keV and the FWHM from 155
+to 400 keV as the region changes. On the contrast spectrum the shape is stable:
+- Th: offset −3.5 keV, FWHM 166 keV.
+- K: +0.5 keV, FWHM 124 keV.
+- Both follow one resolution curve, FWHM = 0.1025·√E. mcstudio's model has 0.0854, which
+  is 17 % too sharp; this goes to plan 1.2.
+- Phase A had K, Th and Fe reading 15–40 keV low. On the contrast spectrum the Th and K
+  lines sit within 4 keV of their energies, so that reading should be checked against
+  this. It may be the same continuum pull.
+
+**4. Precision: scatter at the statistical level (figs. B04–B06).** The median
+record-spread error per 2° pixel is 0.34 ppm Th and 192 ppm K. The scatter of ours
+about a straight line in each PDS map is statistical: the residual/σ sd is 0.95
+(Prettyman Th), 1.02 (Lawrence Th) and 0.87 (Prettyman K). That error is 20 % above the
+per-channel estimate (0.28), because the RDR's channels are correlated.
+
+The region scan (B03) covers nine choices of region, continuum order and free lines:
+- the scale stays 0.73–0.80;
+- the error ranges from 0.24 to 0.75 ppm;
+- a quadratic continuum on the narrow region costs ×2.5 in error.
+
+The default (2.40–2.95 MeV, linear, 2.754 free) has 0.28 ppm and χ²/ν = 1.4 on the
+contrast spectrum.
+
+**5. Accuracy: the scale fails the plan's test, and the published scale is the outlier
+(figs. B06, B07, B09).**
+
+| Comparison | Th | K |
+|---|---|---|
+| ours / Prettyman 2006 | 0.747·x + 0.15, r 0.977 | 0.671·x + 353, r 0.955 |
+| ours / Lawrence 2000 (Th), Prettyman 2002 (K) | 0.786·x − 0.39, r 0.975 | 0.752·x + 357, r 0.958 |
+| Kaguya / ours | 0.859·x − 0.07, r 0.962 | 0.808·x + 63, r 0.899 |
+| Kaguya / LP PDS (phase 0) | 0.699·x − 0.46, r 0.970 | 0.644·x + 325, r 0.912 |
+| Prettyman 2006 / Lawrence 2000 | 1.039·x − 0.69 | |
+
+The plan's test was a slope of 1 ± 0.05 against the PDS maps. Both elements read 0.75
+times the PDS scale. The fit region, the continuum order and the line shape do not move
+this (item 4), and it is common to two lines 1.2 MeV apart.
+
+Kaguya's Ge spectrometer was calibrated independently of LP. It puts the PDS maps at 0.70
+and ours at 0.86, with the zero right (−0.07 ppm) and K's intercept shrinking from 325
+to 63 ppm. So the modelled sensitivity sits between the published LP scale and Kaguya's,
+much nearer Kaguya's.
+
+What the contrast spectrum shows about the window (corrected by item 8, which models
+the scattered photons in MCNP):
+- Lawrence's window holds the photopeak and a Th-correlated continuum under it. Item 8
+  shows this continuum is **not** Th's own radiation scattered in the regolith: MCNP puts
+  only 4 % of the window's Th counts there. It is a flat background, 0.84 counts/channel
+  at 2.6 MeV in the contrast spectrum, still 0.39 counts/channel above 2.9 MeV where
+  nothing radioactive emits. It is a difference between the Th-rich and Th-poor terrains
+  that is not radioactivity.
+- The window counts it as Th.
+- That the window agrees with our model (7.27 against 7.22 counts/ppm in the contrast
+  spectrum) is a coincidence of these two effects, not a confirmation.
+
+Prettyman et al. (2006) model collided gamma rays and agree with Lawrence (1.04×). Their
+Th zero sits 0.69 ppm below Lawrence's. Our zero agrees with Prettyman's (+0.15),
+which shows that the minimum-pixel assumption is off by about 0.5 ppm, as Lawrence et al.
+(2000) themselves allowed.
+
+The landing-site soils (fig. B07; Gillis et al. 2004, table 1) do not decide the scale
+at 2° from 100 km:
+
+| Site | Soil Th | Ours | Lawrence | Prettyman | Soil K | Ours | Prettyman 2006 |
+|---|---|---|---|---|---|---|---|
+| Apollo 11 | 1.94 | 0.57 ± 0.40 | 2.33 | 1.49 | 1120 | 1029 ± 219 | 1132 |
+| Apollo 12 | 5.8 | 5.94 ± 0.39 | 8.23 | 7.80 | 2000 | 2284 ± 220 | 3194 |
+| Apollo 14 | 12.7 | 9.02 ± 0.39 | 11.04 | 10.74 | 4500 | 3358 ± 229 | 4041 |
+| Apollo 16 | 2.2 | 2.56 ± 0.37 | 2.59 | 2.45 | 980 | 1308 ± 222 | 904 |
+
+- Ours matches the soils at Apollo 12 and 16 (Th) and at 11 and 12 (K).
+- Every map is low at Apollo 14, a small Th high blurred by the 150 km footprint.
+- K at Apollo 16 carries our ~350 ppm instrumental K. This is constant over the Moon
+  (the intercept against Prettyman, see below).
+
+The test that decides the scale is the low-altitude data with the footprint deconvolved
+(plan 3.8).
+
+**6. The remaining factor 0.86 against Kaguya: candidates, for plan 1.2.**
+- The isotropic source. The Moon fills the nadir cone of half-angle 71°, and the crystal
+  turns with the spin; Lawrence's equatorial 54 cm² against the isotropic mean projected
+  area of 62 cm² is −13 %.
+- Material between crystal and Moon: the boom and bus.
+- Random vetoes by the anticoincidence shield.
+- The RDR's own normalisations (GCR to 16 Jan 1998; the Level-1/RDR 0.954).
+
+Item 3's resolution (0.1025 against 0.0854) does not touch the photopeak area.
+
+**7. Systematics left in the maps.**
+- **Residual against Prettyman, by latitude band (fig. B04, bottom right):** −0.11 ppm
+  Th at 10–30°N, +0.18 at 30–50°S and +0.13 north of 70°N. K follows the same pattern
+  (−7 %, +6 %, +23 %). This is the even part of the orientation response, which the spin
+  flip cannot measure (phase A), or a difference between Prettyman's latitude correction
+  and our odd-only correction. It is ≤ 0.5σ per pixel at 2°.
+- **K has a constant +350 ppm** against Prettyman: 40K in the instrument, most likely
+  the photomultiplier glass. Prettyman et al. fixed theirs with the feldspathic lunar
+  meteorites. We have not subtracted it. Two ways to measure it ourselves:
+  - from the cruise spectra (Lawrence et al. 2004, eq. 6);
+  - from the polar pixels' K/Th.
+
+**8. Model spectra from MCNP, against the data (figs. B10–B13).**
+`analysis/lunar/phaseB_model_spectra.py` runs mcstudio's whole chain for one emitter at a
+time in the LUNAR_SOIL matrix (Th 1 ppm, U 1 ppm, K 1000 ppm; 2×10⁷ photons through a
+Moon-sized sphere; 8 min). The steps:
+1. the photon leakage, by energy and cosine;
+2. the closed-form flux at 100 km;
+3. the BGO in its well at FWHM 0.1025·√E.
+
+The detector is run twice per emitter: with the whole flux, and with only the bins that
+hold a decay line.
+- **The chain checks out (B10).** The disc-integrated flux matches MCNP's own tally on
+  the 100 km shell to 4 figures. The 2.6145 MeV bin holds 0.01269 photons/cm²/s per ppm
+  against the analytic 0.01258 (Lawrence eq. A5 with NIST μ, +0.9 %). Every line with
+  NIST coverage (1–3 MeV) agrees as well.
+- **mcstudio's line table was completed for this.** The first run showed that
+  `mcstudio.sources.DECAY_LINES` left out lines that the 1–3 MeV comparison needs:
+  - ²¹⁴Bi at 1.155, 1.281, 1.401, 1.661 and 2.118 MeV;
+  - ²²⁸Ac at 0.965 and 1.630 MeV;
+  - several more below 0.9 MeV.
+
+  It now holds every Th- and U-series line above 0.2 MeV with a yield of 1 % or more:
+  26 for Th, 25 for U. The numbers here are from the rerun. Adding the lines raised Th's
+  flux at orbit by 18 % (0.108 → 0.128 photons/cm²/s per ppm), all of it below 1 MeV,
+  and closed the gap at the 0.58 MeV peak in B12. The Th window moved by MCNP noise only.
+- **The soil scatters most photons, but not into the Th window (B11).** Photons
+  scattered in the regolith make 55 % of Th's counts, 62 % of U's and 68 % of K's,
+  almost all of them below 1 MeV. In the 2.5–2.7 MeV window Th makes 7.25 counts/32 s
+  per ppm, 3.5 % of them scattered. With U at Th/3.7 the window holds 7.34 counts/ppm,
+  against Lawrence's 6.9.
+- **The contrast spectrum against the model (B12):**
+  - ΔTh from our map is 5.43 ppm and from Prettyman's 7.21.
+  - The whole MCNP template fitted to the data at 2.3–3.0 MeV on a linear background
+    gives ΔTh = 5.54 ppm (5.73 over 1.8–3.4 MeV), plus a background of 0.84
+    counts/channel at 2.6 MeV.
+  - The data's window difference is 50.3 counts. It is 40.7 counts of Th and U (5.54 ×
+    7.34) and 9.6 counts of that background.
+  - Read as Lawrence reads it, 50.3/6.9 = 7.28 ppm: the published ΔTh.
+  - The factor 0.75 therefore decomposes as 6.9/7.34 (sensitivity, −6 %) times
+    40.7/50.3 (background counted as Th, −19 %).
+  - The full model fit supports our scale and leaves the published one needing a
+    non-radioactive, Th-correlated background in the window.
+- **Below 1.8 MeV the data exceed both models (B12)** by 1–10 counts/channel at 0.6–1.4
+  MeV, with the lines complete. The likely source is the same non-radioactive terrain
+  difference: the Th-rich pixels are Procellarum mare and KREEP, with more Fe and Ti,
+  and so different cosmic-ray lines and continuum.
+- **Most of what is measured is not radioactivity (B13).** Natural radioactivity is 25 %
+  of the 2.5–2.7 MeV window in the Th-rich group and 3 % in the Th-poor group. Over
+  0.45–9 MeV it is 13 % and 2 %. The rest is cosmic-ray lines and continuum, and the
+  spacecraft.
+- **Caveats.** The MCNP detector has no anticoincidence veto, so its continuum is an
+  upper bound, which strengthens the conclusion. The isotropic source and the missing
+  spacecraft (item 6) are still open, so ΔTh = 5.54 inherits the 0.86 against Kaguya.
+- **Next test.** Where does the 0.84-count background come from? Look at its spectrum
+  above 3 MeV against Fe and Ti, region by region.
+
+Phase B is therefore not closed against the plan's test as written. The precision and
+the method pass. The scale is a finding that needs the BGO model of plan 1.2 (non-isotropic
+source, spacecraft, veto) before any empirical rescaling.
+

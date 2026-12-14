@@ -18,8 +18,13 @@ GCP (2.8 GB, figs 60-62 and the Diviner globes) and the M3 Reiner Gamma strip
 data_root (data-path.txt). 3D figures need the `3d` extra (pyvista); the
 Level-1 figures need the `lunar` extra (cdflib).
 
-Phase A reads the mission cache, which build_mission.py makes from the RDR
-(3 min, 2.6 GB); it is rebuilt whenever a phase-A figure is asked for.
+Phases A and B read the mission cache, which build_mission.py makes from the RDR
+(3 min, 2.6 GB); it is rebuilt whenever a phase-A or -B figure is asked for. The
+BGO response that phase B's sensitivity uses is in the library
+(lp_lines.BGO_PHOTOPEAK); phaseB_bgo_response.py remakes it with MCNP through
+mcstudio, and is not run from here because it needs MCNP. Neither is
+phaseB_model_spectra.py, the MCNP spectra of Th, U and K behind B10-B13: those
+figures say so and are skipped until its model_spectra.npz is on the data drive.
 
 Numbers quoted in docs/lunar-maps/notes.md come from these figures' scripts or
 from the library calls the notes name beside them.
@@ -91,6 +96,20 @@ FIGURES = {
     "phaseA/A08_period_consistency": ("phaseA_figures.py", "consistency"),
     **dict.fromkeys(["phaseA/3d/tracks_high_gcr", "phaseA/3d/tracks_low_altitude"],
                     ("phaseA_figures.py", "tracks3d")),
+    # phase B (needs the mission cache; B01 also reads phaseB_bgo_response.py's
+    # MCNP table when it is on the data drive, and draws without it otherwise)
+    "phaseB/B01_bgo_response": ("phaseB_figures.py", "response"),
+    "phaseB/B02_contrast_fit": ("phaseB_figures.py", "contrast"),
+    "phaseB/B03_th_region_scan": ("phaseB_figures.py", "regionscan"),
+    "phaseB/B04_th_maps": ("phaseB_figures.py", "maps"),
+    "phaseB/B05_k_maps": ("phaseB_figures.py", "maps"),
+    **dict.fromkeys(["phaseB/B06_scatter", "phaseB/B09_kaguya"], ("phaseB_figures.py", "scatter")),
+    "phaseB/B07_landing_sites": ("phaseB_figures.py", "sites"),
+    "phaseB/B08_globe_th": ("phaseB_figures.py", "globe"),
+    "phaseB/B10_orbit_flux": ("phaseB_figures.py", "orbitflux"),
+    "phaseB/B11_model_spectra": ("phaseB_figures.py", "modelspectra"),
+    "phaseB/B12_contrast_vs_model": ("phaseB_figures.py", "datamodel"),
+    "phaseB/B13_full_spectra": ("phaseB_figures.py", "fullspectra"),
 }
 
 #: Figures that read the RDR record table (rdr_table.py); it is built first
@@ -111,7 +130,7 @@ def plan(names):
         sys.exit(f"not an indexed figure: {', '.join(unknown)} (see --list)")
     wanted = names or list(FIGURES)
     steps = [["rdr_table.py"]] if set(wanted) & NEEDS_TABLE else []
-    if any(FIGURES[n][0] == "phaseA_figures.py" for n in wanted):
+    if any(FIGURES[n][0] in ("phaseA_figures.py", "phaseB_figures.py") for n in wanted):
         steps.append(["build_mission.py"])
     for name in wanted:
         if FIGURES[name] not in steps:

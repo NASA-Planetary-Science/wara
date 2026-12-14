@@ -132,3 +132,49 @@ residual.
 
 In the Planetary tab, the orbit path can be coloured by time, altitude, GCR
 monitor or dead time. The values come from `track_colour`.
+
+## Th and K from the spectra
+
+`wara.planetary.lp_lines` turns the reduced spectra into Th and K abundances,
+one gamma-ray line per element, after Lawrence et al. (2000).
+
+**The line.** Each line is a Gaussian on a polynomial continuum: 2.614 MeV
+(208Tl) for Th, fitted over 2.40-2.95 MeV, and 1.461 MeV (40K) for K, over
+1.25-1.95 MeV, with the Mg 1.369 and Si 1.779 lines free beside it. The other
+lines of the Th and U chains (228Ac, 214Bi) are part of the Th template, with
+U at `Th / 3.7`. Where each line sits and how wide it is (`LineShape`) is
+measured once, by `fit_shape` on the `contrast` spectrum: the data's own
+Th-rich pixels minus its Th-poor ones. After that every abundance is linear in
+the counts, so each element is one row dotted into a spectrum
+(`abundance_rows`). The K row subtracts what the pixel's own Th puts under the
+K line.
+
+**The sensitivity.** Counts per 32 s per ppm are computed, not fitted. The
+three factors:
+
+* the line flux at the spacecraft, from Lawrence et al. (2000), eq. A5
+  (`surface_line_flux`);
+* the decay data in wara's `Natural_radiation.csv`, and NIST attenuation for a
+  representative lunar soil (`mass_attenuation`, `LUNAR_SOIL`);
+* the BGO's photopeak area from an MCNP model of the instrument
+  (`photopeak_area`, `BGO_PHOTOPEAK`).
+
+**The maps.** `line_abundances` takes the mission and a pixel table and runs
+the whole chain. It averages each row over the 32-s records of every pixel
+with `lp_reduce.project_pixels`. The errors come from the record spread and
+keep the covariance between channels.
+
+```python
+from wara.planetary import (LPGrsMission, energy_scale, fit_orientation,
+                            line_abundances, read_level1_spectra, read_special)
+m, E = LPGrsMission.open(), energy_scale()
+R = fit_orientation(m, read_level1_spectra("high1").bounds, E)
+res = line_abundances(m, read_special("thoriumhigh").bounds, E, R)
+th_map, k_map = res.as_map("Th"), res.as_map("K")
+```
+
+On the 2° pixels the scatter against the PDS maps is at the statistical level
+(0.34 ppm Th per pixel). The modelled sensitivity puts both Th and K at about
+0.75 times the published maps. That scale is an open result of the lunar-maps
+project, not a setting; see its notes. `examples/planetary/example_lp_line_abundances.py`
+runs these steps.

@@ -344,17 +344,10 @@ def reduce_pixels(mission, bounds, energy, orientation=None,
     n = np.zeros(nb)
     lat_s = np.zeros(nb)
     alt_s = np.zeros(nb)
-    for p in periods:
-        m = mission.period(p)
-        idx = np.flatnonzero(m)
-        pix = np.full(mission.n_records, -1, np.int64)
-        pix[idx] = tab.assign(mission.lat[idx], mission.lon[idx])
+    for p, pix, c in _period_pixels(mission, tab, e, orientation, periods):
         s1, k = group_sum(mission, pix, nb)
         sq, _ = group_sum(mission, pix, nb, power=2)
         ok = pix >= 0
-        lat_p = np.bincount(pix[ok], mission.lat[ok], nb) / np.maximum(k, 1)
-        c = (orientation.correction(p, lat_p, e) if orientation is not None
-             else np.ones((nb, len(e))))
         tot += s1 * c
         tot2 += sq * c ** 2
         n += k
@@ -366,6 +359,66 @@ def reduce_pixels(mission, bounds, energy, orientation=None,
         lat, alt = lat_s / n, alt_s / n
     return ReducedSpectra(tuple(periods), tab.bounds, e, mean,
                           np.maximum(var, 0.0), n, lat, alt)
+
+
+def _period_pixels(mission, tab, energy, orientation, periods):
+    """Per period: ``(period, pixel of each record or -1, correction)``.
+
+    The correction is the orientation multiplier at each pixel's record-mean
+    latitude, ``(n_pixels, n_channels)``; ones without an *orientation*.
+    """
+    nb = len(tab)
+    for p in periods:
+        idx = np.flatnonzero(mission.period(p))
+        pix = np.full(mission.n_records, -1, np.int64)
+        pix[idx] = tab.assign(mission.lat[idx], mission.lon[idx])
+        ok = pix >= 0
+        k = np.bincount(pix[ok], minlength=nb)
+        lat_p = np.bincount(pix[ok], mission.lat[ok], nb) / np.maximum(k, 1)
+        c = (orientation.correction(p, lat_p, energy) if orientation is not None
+             else np.ones((nb, len(energy))))
+        yield p, pix, c
+
+
+def project_pixels(mission, bounds, energy, rows, orientation=None,
+                   periods=("high1", "high2"), chunk=100_000):
+    """Per-pixel means of linear projections of the spectra, with errors.
+
+    *rows* is ``(k, 512)``: each row a linear functional of one spectrum (a
+    window sum, a line amplitude from :mod:`~wara.planetary.lp_lines`). Every
+    record is orientation-corrected as in :func:`reduce_pixels`, projected,
+    and the projections averaged per pixel, so the mean equals
+    ``rows @ reduce_pixels(...).mean`` while the error is the spread of the
+    *projected* records: it keeps the covariance between channels, which the
+    per-channel ``var`` of :func:`reduce_pixels` drops.
+
+    Returns ``(mean, error, n)``: ``(n_pixels, k)``, ``(n_pixels, k)`` and
+    records per pixel.
+    """
+    tab = PixelTable(np.asarray(bounds))
+    rows = np.atleast_2d(np.asarray(rows, float))
+    used = np.flatnonzero(np.any(rows != 0, axis=0))
+    r = rows[:, used]
+    nb, nk = len(tab), len(rows)
+    s1 = np.zeros((nb, nk))
+    s2 = np.zeros((nb, nk))
+    n = np.zeros(nb)
+    for _, pix, c in _period_pixels(mission, tab, np.asarray(energy),
+                                    orientation, periods):
+        keep = np.flatnonzero(pix >= 0)
+        n += np.bincount(pix[keep], minlength=nb)
+        for a in range(0, len(keep), chunk):
+            rec = keep[a:a + chunk]
+            g = pix[rec]
+            spec = np.asarray(mission.spectra[rec][:, used], float) * c[g][:, used]
+            proj = spec @ r.T
+            for j in range(nk):
+                s1[:, j] += np.bincount(g, proj[:, j], nb)
+                s2[:, j] += np.bincount(g, proj[:, j] ** 2, nb)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = s1 / n[:, None]
+        var = (s2 / n[:, None] - mean ** 2) / np.maximum(n - 1, 1)[:, None]
+    return mean, np.sqrt(np.maximum(var, 0.0)), n
 
 
 __all__ = [
@@ -384,5 +437,6 @@ __all__ = [
     "height_factor",
     "line_centroid",
     "moon_solid_angle",
+    "project_pixels",
     "reduce_pixels",
 ]
