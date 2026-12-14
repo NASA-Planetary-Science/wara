@@ -1146,3 +1146,96 @@ Scripts: `phaseC_angular_response.py` (MCNP, ~45 min, reuses outputs) and
 `phaseC_figures.py` (C01–C02). Steps 3–6 remain: the cosmic-ray background and the
 spacecraft, basis spectra by FT TAG, the instrument in 3D, and the phase B sensitivity
 redone with this response.
+
+### 2026-12-13 — Phase C, step 3: the whole lunar field, and what the spin flip measured
+
+**1. The field with its directions.** `phaseC_gcr_field.py` runs MCNP in three parts.
+- **Cascade.** Cosmic rays at LP's modulation go into the farside highlands (3.5 % Fe;
+  the ground under ±75° is highland), 2×10⁵ primaries. The K, Th and U of the same
+  ground are run as well, 2×10⁶ photons.
+- **Photon beams.** The GRS (veto and fitted tubes) takes beams in 9 photon groups
+  (0.3–10 MeV) × 11 directions. Each beam has the field's own spectrum within its
+  group.
+- **Neutron beams.** The same 11 directions, in 8 groups from 1 eV to 1 GeV, plus a
+  thermal group run separately as an estimate.
+
+mcstudio folds these with three new library calls:
+- `orbit_rings` turns each surface cosine bin into a ring of sky about nadir, at its
+  own radiance;
+- `direction_weights` spreads a ring over the beam grid for a given nadir angle;
+- `field_spectrum` sums the result into counts per channel.
+
+Two findings come straight out of the field:
+- **The cosmic-ray photons are limb-brightened above 1 MeV** (C03, left). The radiance
+  at the limb is 1.5× nadir at 1–2.6 MeV and 2.3× at 4.5–10 MeV. Below 1 MeV they are
+  limb-darkened (0.8×). The line model of steps 1–2 assumed uniform radiance; the
+  continuum does not have it.
+- **The Moon's photons are 35–60 % of the accepted counts** at the equator above
+  0.6 MeV (C03, right): 35 % at 1–2 MeV, rising to 60 % at 5–8.5 MeV. The rest is the
+  spacecraft, the instrument's own cosmic-ray interactions and activation. Below
+  0.6 MeV the model exceeds the data, because the flight BGO's 500 keV threshold
+  (Prettyman et al. 2006) is not modelled, so those bands are not compared.
+
+**2. The neutrons in the instrument, and the veto on them.** In `mode n p e` MCNP
+deposits a recoil proton's or a capture alpha's energy as neutron heating, not as
+electrons, so a veto on `F16:e` alone misses them. The real shield sees them: they are
+prompt, and the capture alpha is what Feldman et al. (2004) use to tag neutrons.
+mcstudio now adds the shield's `F26:n`, converted to light by DE/DF, to the veto region
+of a neutron-source deck (`_neutron_veto`):
+- recoil protons: Cecil et al. (1979) light, 0.12 MeVee/MeV at 1 MeV and 0.51 at 20 MeV;
+- 10B(n,α): 4 %, i.e. 93 keVee of 2.31 MeV.
+
+With it, fast neutrons side-on fall from 14.7 to 0.12 accepted counts/s per n/cm²/s
+(3–8 MeV); all of the change is recoils in the plastic. **Through the open end 4.0
+remain**, because a neutron entering there reaches the BGO without crossing plastic.
+Through the closed end, 0.02. Neutron heating in F6 is the expected deposit along the
+track, not sampled event by event, which is an approximation to the veto. The
+neutron-induced photons are only ~1 % of the counts above 0.6 MeV. Their open/closed
+contrast of ~100×, however, makes them count in the asymmetry. That contrast rests on
+the crystal-end phototube model (smeared, no hydrogen).
+
+Thermal neutrons below 1 eV mostly make 478 keV (boron in the tube's glass, which
+nothing vetoes), and above 2.4 MeV they add under 1 count/32 s. They do not change any
+compared band.
+
+**3. The test: the spin-flip asymmetry from first principles (C04).** At each latitude
+the model gives the lunar counts L in high1 and in high2. The counts that do not flip,
+B, are the observed band rate minus the lunar model, with no fit. The prediction is
+½ ln[(L₁ + B)/(L₂ + B)], against phase A's measured odd part. At 75°N, high1:
+
+| Band (MeV) | measured | lunar photons | + lunar neutrons | photons alone, undiluted |
+|---|---|---|---|---|
+| 0.6–0.8 | −4.40 % | −4.26 % | −5.23 % | −10.7 % |
+| 0.8–1.05 | −4.62 | −3.95 | −5.11 | −9.3 |
+| 1.05–1.35 | −3.71 | −2.94 | −3.61 | −8.3 |
+| 1.35–1.7 | −3.28 | −2.49 | −3.09 | −7.3 |
+| 2.1–2.6 | −3.10 | −2.18 | −2.82 | −5.8 |
+| 2.6–3.2 | −3.39 | −2.21 | −2.90 | −5.2 |
+| 4.0–5.0 | −4.15 | −2.40 | −3.09 | −4.4 |
+| 5.0–6.0 | −4.68 | −2.54 | −3.11 | −4.3 |
+| 7.0–8.5 | −4.58 | −2.08 | −2.52 | −3.5 |
+
+- **0.6–4 MeV.** With the neutrons the prediction is within 0.1–0.8 points of the
+  measurement, with nothing fitted to the flight data. The only fitted numbers are the
+  tubes, fitted to the ground calibration. The spin flip's ~3–4 % is therefore
+  understood: a direction response of 5–10 % on the lunar half of the counts, diluted
+  by the half that does not flip.
+- **Above 4 MeV.** The prediction falls 1.0–2.1 points short. At 5–8.5 MeV the measured
+  asymmetry exceeds even the undiluted lunar photons (−4.6 against −3.5 to −4.3 %), so
+  something non-lunar must flip there too. Two candidates are left:
+  - Direct cosmic rays, which the Moon shadows over 34 % of the sky. The sign argument
+    is against them: at 75°N in high1 the open end faces open sky, which would raise
+    the northern counts.
+  - A larger neutron-induced share through the open end than the smeared tube allows,
+    for example the BGO's own phototube and light guide.
+
+**4. What it changes.** The response that corrects the line windows is the lines' own,
+twice the band's (steps 1–2), and the band's is now reproduced up to 4 MeV, which
+validates the direction model that predicts it. The lunar fraction (35–60 %) and its
+complement are what step 4's basis spectra must carry: the background under the lines
+is about half the counts and does not flip.
+
+Scripts: `phaseC_gcr_field.py` (MCNP: one cascade, 198 beam runs, ~2 h, reuses
+outputs) and `phaseC_figures.py` (C03–C04). Not yet done from plan step 3: the
+spacecraft's mass, which shadows the side-on directions and so affects the even part,
+and a direct cosmic-ray run on the instrument.

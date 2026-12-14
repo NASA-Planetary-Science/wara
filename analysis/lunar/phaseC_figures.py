@@ -9,6 +9,7 @@ orientation response. Writes PNG (200 dpi) + PDF to
 docs/lunar-maps/figures/phaseC/. Each figure is described in
 docs/lunar-maps/notes.md under the phase-C entry.
 """
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -26,6 +27,9 @@ OUT.mkdir(parents=True, exist_ok=True)
 plt.rcParams.update({"font.size": 9, "savefig.bbox": "tight"})
 LINES = {"Th 2.614 MeV": 2.6145, "K 1.461 MeV": 1.4608}
 ALTITUDE = 100.0
+#: The flight BGO's lower threshold, MeV (Prettyman et al. 2006, app. C). The
+#: model applies none, so bands reaching below it are not compared.
+THRESHOLD = 0.5
 _cache = {}
 
 
@@ -134,16 +138,208 @@ def angular():
     save(fig, "C01_angular_response")
 
 
+def measured():
+    """Phase A's orientation fit and per-pixel mean spectra (high1 + high2)."""
+    if "orient" not in _cache:
+        from wara.planetary.lp_level1 import read_level1_spectra
+        from wara.planetary.lp_mission import LPGrsMission, energy_scale
+        from wara.planetary.lp_reduce import fit_orientation, reduce_pixels
+
+        m, e = LPGrsMission.open(), energy_scale()
+        bounds = read_level1_spectra("high1").bounds
+        orient = fit_orientation(m, bounds, e)
+        _cache.update(orient=orient, e=e, red=reduce_pixels(m, bounds, e, orient))
+    return _cache
+
+
+def gcr():
+    """The lunar photon field and the GRS's group-by-direction responses."""
+    if "gcr" not in _cache:
+        from mcstudio import planetary as P
+
+        z = dict(np.load(data_root("mcnp/phaseC/gcr") / "gcr_field.npz"))
+        z["leakage"] = P.Leakage("p", z["energy"], z["mu"], z["gcr"] + z["decay"],
+                                 np.zeros_like(z["gcr"]))
+        z["gcr_only"] = P.Leakage("p", z["energy"], z["mu"], z["gcr"], np.zeros_like(z["gcr"]))
+        z["neutron_leakage"] = P.Leakage("n", z["neutron_energy"], z["neutron_mu"],
+                                         z["neutrons"], np.zeros_like(z["neutrons"]))
+        _cache["gcr"] = z
+    return _cache["gcr"]
+
+
+def lunar_counts(lat, flipped=False, neutrons=False, thermal=False):
+    """Model counts / 32 s per channel at each latitude, ``(len(lat), channels)``:
+    the Moon's photons, or with *neutrons* the photons the Moon's neutrons
+    make in the instrument."""
+    from mcstudio.planetary import field_spectrum
+
+    z = gcr()
+    sign = 1.0 if flipped else -1.0
+    if thermal:
+        args = (z["neutron_leakage"], z["thermal_groups"], z["thermal_accepted"])
+        neutrons = True
+    elif neutrons:
+        args = (z["neutron_leakage"], z["neutron_groups"], z["neutron_accepted"])
+    else:
+        args = (z["leakage"], z["groups"], z["accepted"])
+    return np.array([32.0 * field_spectrum(args[0], float(z["altitude"]),
+                                           sign * np.sin(np.radians(la)), z["cosines"],
+                                           args[1], args[2], straight=neutrons)
+                     for la in lat])
+
+
+def band_sums(spectra, edges, bands):
+    """Sum channel spectra (rows) into energy *bands* by channel centre."""
+    c = 0.5 * (edges[1:] + edges[:-1])
+    return np.stack([spectra[..., (c >= lo) & (c < hi)].sum(-1) for lo, hi in bands], -1)
+
+
+def gcrfield():
+    """C03: the lunar photon field at orbit, and what part of the counts it is."""
+    from mcstudio.planetary import orbit_rings
+
+    from wara.planetary.lp_reduce import ORIENTATION_BANDS
+
+    z, d = gcr(), measured()
+    fig, axes = plt.subplots(1, 3, figsize=(17, 4.8))
+    ax = axes[0]
+    angles, flux = orbit_rings(z["gcr_only"], float(z["altitude"]))
+    solid = 2 * np.pi * (np.cos(angles[:, 0]) - np.cos(angles[:, 1]))
+    mid = np.degrees(angles.mean(1))
+    for (lo, hi), c in zip(((0.3, 1.0), (1.0, 2.6), (2.6, 4.5), (4.5, 10.0)), plt.cm.viridis(
+            np.linspace(0, 0.9, 4))):
+        e = z["energy"]
+        sel = (e[:-1] >= lo) & (e[1:] <= hi)
+        rad = flux[sel].sum(0) / solid
+        ax.plot(mid, rad / rad[-1], "o-", c=c, ms=3, label=f"{lo}-{hi} MeV")
+    ax.axhline(1, c="0.5", lw=0.6)
+    ax.set(xlabel="view angle from nadir at 100 km (deg)", ylabel="radiance / radiance at nadir",
+           title="Cosmic-ray photons: limb-brightened above 1 MeV")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+
+    red, e = d["red"], d["e"]
+    eq = np.abs(red.lat) < 30
+    obs = (red.mean[eq] * red.n[eq, None]).sum(0) / red.n[eq].sum()
+    model = lunar_counts([0.0])[0]
+    nmodel = lunar_counts([0.0], neutrons=True)[0]
+    edges = z["channel_edges"]
+    ax = axes[1]
+    ax.step(e, obs / np.gradient(e), where="mid", c="k", lw=0.8, label="measured, |lat| < 30 deg")
+    ax.step(0.5 * (edges[1:] + edges[:-1]), model / np.diff(edges), where="mid", c="C3", lw=0.8,
+            label="model: the Moon's photons (cosmic rays, K, Th, U)")
+    ax.step(0.5 * (edges[1:] + edges[:-1]), nmodel / np.diff(edges), where="mid", c="C0",
+            lw=0.8, label="model: photons the Moon's neutrons "
+                          f"({1e6 * z['neutron_groups'][0]:g} eV-{z['neutron_groups'][-1]:g} MeV) "
+                          "make in the GRS")
+    ax.axvspan(0.3, THRESHOLD, color="0.9", zorder=0)
+    ax.set(yscale="log", xlim=(0.3, 9), xlabel="energy (MeV)", ylabel="counts / 32 s / MeV",
+           title="Equator, high altitude, accepted spectrum")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3, which="both")
+
+    ax = axes[2]
+    bands = ORIENTATION_BANDS
+    centres = np.array([(a + b) / 2 for a, b in bands])
+    ob = band_sums(obs, np.r_[e - np.gradient(e) / 2, e[-1] + np.gradient(e)[-1] / 2], bands)
+    mb = band_sums(model, edges, bands)
+    nb = band_sums(nmodel, edges, bands)
+    ax.plot(centres, mb / ob, "o-", c="C3", label="the Moon's photons")
+    ax.plot(centres, nb / ob, "s-", c="C0", label="its neutrons, in the GRS")
+    ax.plot(centres, (mb + nb) / ob, "k^-", label="both")
+    ax.legend(fontsize=8)
+    ax.axvspan(0.3, 0.6, color="0.9", zorder=0)
+    ax.text(1.0, 2.6, "grey: reaches below the flight 0.5 MeV threshold, not modelled",
+            fontsize=7)
+    ax.set(xlabel="band centre (MeV)", ylabel="model lunar counts / measured counts",
+           title="The Moon's share of each orientation band", ylim=(0, None))
+    ax.grid(alpha=0.3)
+    fig.suptitle(f"Phase C step 3: cosmic rays at phi = LP's, into the farside highlands "
+                 f"({100 * float(z['ground_fe']):.1f} % Fe), through the GRS by direction")
+    fig.tight_layout()
+    save(fig, "C03_lunar_field")
+
+
+def bands():
+    """C04: the odd latitude response of every band, predicted and measured."""
+    from wara.planetary.lp_reduce import ORIENTATION_BANDS
+
+    z, d = gcr(), measured()
+    red, e, orient = d["red"], d["e"], d["orient"]
+    lat = np.linspace(-85, 85, 35)
+    l1 = band_sums(lunar_counts(lat), z["channel_edges"], ORIENTATION_BANDS)
+    l2 = band_sums(lunar_counts(lat, flipped=True), z["channel_edges"], ORIENTATION_BANDS)
+    n1 = band_sums(lunar_counts(lat, neutrons=True), z["channel_edges"], ORIENTATION_BANDS)
+    n2 = band_sums(lunar_counts(lat, True, True), z["channel_edges"], ORIENTATION_BANDS)
+    e_edges = np.r_[e - np.gradient(e) / 2, e[-1] + np.gradient(e)[-1] / 2]
+    obs_pix = band_sums(red.mean, e_edges, ORIENTATION_BANDS)
+    # Observed band rate by latitude: record-weighted 10 deg means, interpolated.
+    lb = np.arange(-90, 91, 10)
+    centre = 0.5 * (lb[1:] + lb[:-1])
+    obs_lat = np.array([[np.average(obs_pix[(red.lat >= a) & (red.lat < b), k],
+                                    weights=red.n[(red.lat >= a) & (red.lat < b)])
+                         for k in range(len(ORIENTATION_BANDS))]
+                        for a, b in itertools.pairwise(lb)])
+    obs = np.array([np.interp(lat, centre, obs_lat[:, k]) for k in range(obs_lat.shape[1])]).T
+    background = obs - 0.5 * (l1 + l2)
+    predicted = 0.5 * (np.log(l1 + background) - np.log(l2 + background))
+    rest = obs - 0.5 * (l1 + l2 + n1 + n2)
+    with_n = 0.5 * (np.log(l1 + n1 + rest) - np.log(l2 + n2 + rest))
+    t1 = band_sums(lunar_counts(lat, thermal=True), z["channel_edges"], ORIENTATION_BANDS)
+    t2 = band_sums(lunar_counts(lat, True, thermal=True), z["channel_edges"], ORIENTATION_BANDS)
+    rest_t = rest - 0.5 * (t1 + t2)
+    with_t = 0.5 * (np.log(l1 + n1 + t1 + rest_t) - np.log(l2 + n2 + t2 + rest_t))
+    lunar_only = 0.5 * (np.log(l1) - np.log(l2))
+    centres = np.array([(a + b) / 2 for a, b in ORIENTATION_BANDS])
+    meas = orient.log_response("high1", lat, centres)
+    fig, axes = plt.subplots(1, 2, figsize=(14, 4.8))
+    ax = axes[0]
+    i = np.argmin(abs(lat - 75))
+    ok = centres > THRESHOLD + 0.1
+    ax.plot(centres, 100 * meas[i], "ko-", label="measured from the spin flip (phase A)")
+    ax.plot(centres[ok], 100 * predicted[i, ok], "s-", c="C3",
+            label="predicted: the Moon's photons, by direction, over the rest")
+    ax.plot(centres[ok], 100 * with_n[i, ok], "D-", c="C2",
+            label="predicted, with the photons its neutrons make in the GRS")
+    ax.plot(centres[ok], 100 * with_t[i, ok], "D:", c="C2", mfc="none",
+            label="... and thermal neutrons (straight-line estimate)")
+    ax.plot(centres, 100 * lunar_only[i], "^--", c="C0", lw=0.9,
+            label="the Moon's photons alone")
+    ax.axvspan(0.3, 0.6, color="0.9", zorder=0)
+    ax.text(0.75, -0.9, "grey: reaches below the flight 0.5 MeV threshold, not compared",
+            fontsize=7)
+    ax.set_ylim(-14, 1)
+    ax.axhline(0, c="0.5", lw=0.6)
+    ax.set(xlabel="band centre (MeV)", ylabel="odd part of ln r at 75N, high1 (%)",
+           title="Every band at 75N")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    ax = axes[1]
+    for k, c in zip((2, 7, 11), ("C0", "C3", "C2")):
+        lo, hi = ORIENTATION_BANDS[k]
+        ax.plot(lat, 100 * meas[:, k], c=c, lw=1.6, label=f"{lo}-{hi} MeV, measured")
+        ax.plot(lat, 100 * with_n[:, k], c=c, ls="--", label=f"{lo}-{hi} MeV, predicted")
+    ax.axhline(0, c="0.5", lw=0.6)
+    ax.set(xlabel="latitude (deg)", ylabel="odd part of ln r, high1 (%)",
+           title="Three bands by latitude")
+    ax.legend(fontsize=7, ncol=3)
+    ax.grid(alpha=0.3)
+    fig.suptitle("The spin-flip asymmetry from first principles: the GRS model in the Moon's "
+                 "photon field, diluted by the counts that do not flip (observed minus model)")
+    fig.tight_layout()
+    save(fig, "C04_band_asymmetry")
+    for k, (lo, hi) in enumerate(ORIENTATION_BANDS):
+        print(f"{lo:4.2f}-{hi:4.2f} MeV at 75N: measured {100 * meas[i, k]:+.2f} %, "
+              f"predicted {100 * predicted[i, k]:+.2f} %, with neutrons "
+              f"{100 * with_n[i, k]:+.2f} %, +thermal {100 * with_t[i, k]:+.2f} %, lunar alone "
+              f"{100 * lunar_only[i, k]:+.2f} %, lunar share {0.5 * (l1 + l2)[i, k] / obs[i, k]:.2f}")
+
+
 def orientation():
     """C02: the latitude response the model predicts, against the spin-flip measurement."""
-    from wara.planetary.lp_level1 import read_level1_spectra
-    from wara.planetary.lp_mission import LPGrsMission, energy_scale
-    from wara.planetary.lp_reduce import fit_orientation
-
     models = tubes()
     lat = np.linspace(-85, 85, 69)
-    orient = fit_orientation(LPGrsMission.open(), read_level1_spectra("high1").bounds,
-                             energy_scale())
+    orient = measured()["orient"]
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.6))
     for k, (name, en) in enumerate(LINES.items()):
         ax = axes[1 + k]
@@ -185,7 +381,7 @@ def orientation():
     save(fig, "C02_orientation_model")
 
 
-FIGS = {"angular": angular, "orientation": orientation}
+FIGS = {"angular": angular, "orientation": orientation, "gcrfield": gcrfield, "bands": bands}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:

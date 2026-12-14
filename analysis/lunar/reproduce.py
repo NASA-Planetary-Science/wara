@@ -26,8 +26,8 @@ mcstudio, and is not run from here because it needs MCNP. Neither is
 phaseB_model_spectra.py, the MCNP spectra of Th, U and K behind B10-B13: those
 figures say so and are skipped until its model_spectra.npz is on the data drive.
 Phase C's figures read phaseC_angular_response.py's MCNP table
-(angular_response.json), which is likewise not run from here; C02 also reads the
-mission cache.
+(angular_response.json) and phaseC_gcr_field.py's (gcr_field.npz), which are
+likewise not run from here; C02-C04 also read the mission cache.
 
 Numbers quoted in docs/lunar-maps/notes.md come from these figures' scripts or
 from the library calls the notes name beside them.
@@ -117,6 +117,8 @@ FIGURES = {
     "phaseB/B15_instrumental_k": ("phaseB_figures.py", "instrumentk"),
     "phaseC/C01_angular_response": ("phaseC_figures.py", "angular"),
     "phaseC/C02_orientation_model": ("phaseC_figures.py", "orientation"),
+    "phaseC/C03_lunar_field": ("phaseC_figures.py", "gcrfield"),
+    "phaseC/C04_band_asymmetry": ("phaseC_figures.py", "bands"),
 }
 
 #: Figures that read the RDR record table (rdr_table.py); it is built first
