@@ -227,13 +227,15 @@ WINDOWS = {"K 1.46": (1.25, 1.95), "Th 2.61": (2.40, 2.95), "O 6.13": (5.85, 6.4
            "Ti 6.76": (6.55, 6.95), "Fe 7.63": (7.30, 7.95)}
 
 
-def basis():
+def basis(name="basis.npz"):
     """step 4's folded bases, broadened: ``{label: counts/32 s per channel}``
-    for each of the npz's nadirs, plus the npz itself."""
-    if "basis" not in _cache:
+    for each of the npz's nadirs, plus the npz itself. *name* picks the file:
+    ``basis-low.npz`` is phaseE_basis.py's refold for the low phase."""
+    key = f"basis:{name}"
+    if key not in _cache:
         from mcstudio.mcnp_tally_reader import _broadened
 
-        z = dict(np.load(data_root("mcnp/phaseC/basis") / "basis.npz"))
+        z = dict(np.load(data_root("mcnp/phaseC/basis") / name))
         edges = z["channel_edges"]
         centres = 0.5 * (edges[1:] + edges[:-1])
         percent = 100.0 * float(z["geb"]) / np.sqrt(0.662)
@@ -246,8 +248,8 @@ def basis():
         z["groups"] = {g: sum(z["by_label"][k] for k in (v if v else rest))
                        for g, v in PRODUCERS.items()}
         z["model"] = sum(z["by_label"][k] for k in labels if k != "total")
-        _cache["basis"] = z
-    return _cache["basis"]
+        _cache[key] = z
+    return _cache[key]
 
 
 def equator_measured():

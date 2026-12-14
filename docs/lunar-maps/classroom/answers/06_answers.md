@@ -65,5 +65,9 @@
    smoothings, and the regression slope would fall below 1 from resolution alone. The
    low phase would sharpen the maps 3×, with fewer records per pixel (median 34) and a
    background that the RDR's solid-angle scaling handles to 1.5 %.
-6. See the phase E notes. The closure scale s and the Th/K slopes, with and without the
-   anchor, are the answer.
+6. Closure gives s = 0.996, so MCNP's absolute scale is right to 0.4 %. Yet our Th
+   contrasts are still 0.86× Level 5's, and 0.78× Lawrence's in phase B. Two
+   independent routes agree, and Kaguya's Ge spectrometer sits lower still (our Th is
+   1.26× Kaguya's). The 0.75 was never our model. The published LP maps carry more
+   contrast than either our physics or Kaguya does, and the question is now theirs to
+   answer: their background treatment, and the ground truth in their calibration.

@@ -1667,3 +1667,137 @@ LP-NS sees a near-surface sample of a field made about a metre down.
 - the fast detector's factor of 2;
 - the polar H temperature sensitivity, which the library must settle (−10 ppm now);
 - Sm's zero, which is assumed (Sm = 2.7 Th on the calibration pixels).
+
+### 2026-12-14 — Phase E: the full spectral unmixing
+
+Plan 1.6, by Prettyman et al. (2006)'s route, with every model component from phases C
+and D and one calibration: oxide closure.
+
+**The spectra (`phaseE_spectra.py`).** Phase A's orientation-corrected reduction on
+Level 5's own 2° equal-area pixels (11,306), so every abundance sits on the pixel its
+Level-5 counterpart does. Two sets, never combined:
+- the high phases (high1 + high2, ~100 km), median 51 records per pixel;
+- the low phase (median 32 km at every latitude), median 34 records.
+
+**Level 5's 2° maps are high1 data.** The PDS label is
+`lpgrs_high1_elem_abundance_2deg`, so the high set is the like-for-like comparison. The
+low phase is a variant.
+
+**The bases (`phaseE_basis.py`).** Phase C step 4 folded each producer's leakage at three
+nadirs. The leakage is a surface quantity and `field_spectrum` carries it to any
+altitude, so the bases were refolded from phase C's runs, reused with no new transport.
+- **Latitude grid.** 0–90° in 8 steps, each the average of the two spin orientations,
+  because the reduction removed the odd part. At 100 km the flip-averaged total falls
+  to 0.938 of the equator's at 70°.
+- **The low phase.** Folded at 18–50 km and weighted by the phase's altitude histogram,
+  then divided by the RDR's own solid-angle scaling (Lawrence et al. 2004, eq. 6).
+  - The scaled lunar field is 0.980 (18 km) to 0.990 (50 km) of the 100 km one.
+  - So eq. 6 overcorrects by 1–2 %: the solid angle gained by descending is near the
+    limb, where the leaking radiance is dimmer.
+
+**The model (`phaseE_unmix.py`).** Per pixel, channel by channel over 0.75–8.9 MeV:
+
+  y = s·[Σ_e w_e Σ_tag Y_tag(θ) S_tag(lat) + Σ_X ppm_X D_X(lat) + continua] + Σ_m g_m G_m
+
+- **Unknowns.** Si, Al, Mg, Ca, Fe and Ti weight fractions, with O tied by stoichiometry;
+  K, Th and U in ppm.
+- **Fixed parts.** Na and Cr at 0.34 and 0.17 wt%, Mn at FeO/71; Sm and H from phase D's
+  neutron inversion, Gd = 1.25 Sm.
+- **Y_tag(θ).** Each producer's photons per unit abundance at the pixel's transport
+  parameters, from the phase D emulator. An output whose leave-one-out exceeds 5 %
+  borrows its reaction class's proxy (Fe capture for captures, Si "other" for the
+  rest).
+- **s.** One number for the Moon, set by oxide closure.
+- **G_m.** The non-lunar background, taken from the data.
+
+**Three things the first fits taught.**
+1. **Free background amplitudes absorb the composition.** With four shapes whose
+   amplitudes are free per pixel, the Th–Level 5 correlation fell to r = 0.18 from a
+   uniform start. From a Level-5 start the same fit returned Level 5. A principal
+   component of the residuals is itself a mixture of lunar shapes. A 2° pixel averages
+   hundreds of orbits, so its background can only follow what changes systematically.
+   `parametric` ties the amplitudes to the cosmic-ray level (the overflow channel),
+   with the shapes still iterated.
+2. **The spacecraft rides with the GRS, so its background does not see latitude.**
+   Letting the amplitudes also follow sin²(lat) put a pole-minus-equator bias of
+   −3.9 wt% SiO₂, +0.9 TiO₂ and +0.6 ppm Th into the maps. Without it, the biases are
+   −0.1, −0.2 and +0.3.
+3. **The spectra cannot fix any map's zero.** The background's mean shape is free in
+   every channel. A Moon-wide constant of any element looks exactly like part of it, so
+   only the contrasts are measured. Prettyman et al. (2006) fix the zero with ground
+   truth: the farside highlands are the feldspathic lunar meteorites. `anchored` does
+   the same for Th and K (0.37 and 220 ppm, Gillis et al. 2004), on phase C's
+   farside-highland region. It is the only ground truth in the project, and it touches
+   only those two zeros.
+
+**The emulator matters for FeO.** Without it the Fe capture yield per unit Fe is the
+highland's everywhere. In mare, where Σₐ is 2.5× higher, that overpredicts capture by
+~2×, and FeO comes out compressed: slope 0.49 against Level 5. With the emulator it is
+0.81, and the mare's Fe-capture yields are the emulator's (D05, 3.8 %).
+
+**The result (`main`; E01–E05).**
+- **The closure scale is s = 0.996.** With nothing calibrated on flight data or ground
+  truth, MCNP's absolute photon production, the leakage transport and the GRS model
+  together put each pixel's oxides at 100 % to within 0.4 %. Across nine variants s
+  stays within 0.980–1.041: start, background shapes, emulator off, fit range, low
+  altitude. The model's absolute scale is therefore not where phase B's 0.75 comes
+  from.
+- **The fit.** The median χ²/dof is 1.066. The residuals are flat to ±2σ in both a
+  highland and a mare pixel (E01).
+- **The Moon's share of the counts** (E04): 37.5 % at 0.75–2.5 MeV and 61 % at
+  5–8 MeV. Phase C predicted 35–60 % from the forward model alone. The four non-lunar
+  shapes are smooth apart from instrumental lines near 0.8–1.5 MeV.
+- **Against Level 5** (E03). The slope is the spread ratio with our own statistical
+  noise removed:
+
+  | | slope | r | median offset | our 1σ per pixel |
+  |---|---|---|---|---|
+  | FeO | 0.81 | 0.80 | +2.3 wt% | 1.0 |
+  | TiO₂ | 1.46 | 0.73 | +0.3 | 1.1 |
+  | MgO | 0.86 | 0.77 | +1.6 | 2.4 |
+  | Al₂O₃ | 0.76 | 0.19 | −4.9 | 4.6 |
+  | CaO | 1.32 | 0.58 | +3.4 | 3.5 |
+  | SiO₂ | 1.94 | 0.63 | +0.4 | 3.7 |
+  | K (anchored) | 0.75 | 0.94 | −179 ppm | 146 |
+  | Th (anchored) | 0.86 | 0.97 | −0.36 ppm | 0.17 |
+  | U | 1.49 | 0.95 | −0.32 ppm | 0.10 |
+
+  - Th, K, U and FeO are maps.
+  - MgO and TiO₂ follow Level 5 with a third more scatter.
+  - Al₂O₃, CaO and SiO₂ are barely constrained per 2° pixel. Their lines are weak or
+    blended: Al 7.72 with Fe 7.63, Al 2.21 with H 2.22, Si's narrow range. Their
+    slopes mean little at r ≤ 0.6.
+- **Against Kaguya** (Ge spectrometer, calibrated independently): our Th contrasts are
+  1.26× Kaguya's and our K 1.19×. Level 5's are 1.46× and 1.59×. Ours sits between the
+  two instruments, as phase B's line method did.
+- **The 0.75 of phase B, after phase E.** Two independent routes, a computed line
+  sensitivity (phase B) and a closure-calibrated full unmixing (here), put our Th
+  contrasts at 0.78–0.86 of the published LP maps. The absolute scale behind the
+  second is verified by closure to 0.4 %. Kaguya's Th contrasts are lower still. **The
+  published LP Th and K maps are the outlier.**
+- **The landing sites** (anchored Th, 2° pixels):
+
+  | Site | Soil | Ours | Level 5 |
+  |---|---|---|---|
+  | Apollo 11 | 1.94 | 1.30 | 1.49 |
+  | Apollo 12 | 5.8 | 5.51 | 7.80 |
+  | Apollo 14 | 12.7 | 8.45 | 10.74 |
+  | Apollo 16 | 2.2 | 1.93 | 2.45 |
+
+  A 150-km footprint dilutes the Fra Mauro soil's 12.7 ppm in every map.
+- **Latitude.** With the background tied to the cosmic-ray level only, the
+  pole-minus-equator bias against Level 5 is 0.0 wt% SiO₂, −0.1 TiO₂, +0.3 ppm Th and
+  +1.8 wt% FeO. The FeO residue is the open latitude item.
+
+**The variants** (E05; slopes against Level 5):
+- **The degeneracy, shown.** Free amplitudes from a uniform start give a Th slope of
+  −0.5. The same fit from a Level-5 start returns Level 5 (Th 1.05).
+- **Tied fits are stable.** Varying the start, the number of shapes (3–5) or the
+  latitude term moves the Th slope only within 0.81–0.88.
+- **Low altitude** (32 km, sharper footprint): Th 0.99, K 0.87 against Level 5's high1
+  maps. The sharper maps carry more contrast, as they should.
+- **Fit above 1.5 MeV** loses Mg's 1.37 MeV line (MgO slope 3.0) and keeps s at 0.98.
+
+**Not done.** The plan asks for full covariance: per-pixel 1σ is out, the correlations
+are not written yet. Also not done: validation against the returned soils' majors, and
+the half-degree deconvolution (1.7, phase F).

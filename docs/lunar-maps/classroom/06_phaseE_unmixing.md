@@ -54,7 +54,27 @@ those two and nothing else.
 
 ## Results
 
-*(filled in from the phase E notes entry)*
+- **s = 0.996.** MCNP, the GRS model and the leakage transport give oxides summing to
+  100 % within 0.4 %, and 0.98–1.04 across every variant tried. The model's absolute
+  scale is right.
+- **The Moon's share of the counts:** 37 % at 0.75–2.5 MeV and 61 % at 5–8 MeV, as
+  phase C predicted.
+- **Against Level 5**, as the slope with our own noise removed and r:
+  - Th 0.86 / 0.97;
+  - K 0.75 / 0.94;
+  - FeO 0.81 / 0.80;
+  - MgO 0.86 / 0.77;
+  - TiO₂ 1.46 / 0.73.
+
+  Al₂O₃, CaO and SiO₂ are barely constrained per pixel (r ≤ 0.6).
+- **Against Kaguya:** our Th contrasts are 1.26× Kaguya's, and Level 5's are 1.46×.
+- **The emulator lifts FeO's slope** from 0.49 to 0.81: Fe capture per unit Fe halves
+  in mare.
+- **The degeneracy, seen.** Free background amplitudes from a uniform start give a Th
+  slope of −0.5. From a Level-5 start they give back Level 5.
+- **A background that follows latitude** puts a 4 wt% SiO₂ bias between pole and
+  equator. The spacecraft rides with the GRS, so its background should not follow
+  latitude, and the main fit does not let it.
 
 ## Numbers to carry
 

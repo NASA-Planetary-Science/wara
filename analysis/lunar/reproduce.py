@@ -31,7 +31,9 @@ phaseC_gcr_direct.py's (gcr_direct.npz), phaseC_basis.py's (basis.npz) and
 phaseC_veto_tracks.py's runs, which are likewise not run from here; C02-C10
 also read the mission cache. Phase D's figures read the MCNP of
 phaseD_emulator_runs.py (the emulator library, ~4 h) and
-phaseD_cascade_tracks.py, not run from here either.
+phaseD_cascade_tracks.py, not run from here either. Phase E's read the fits
+of phaseE_spectra.py, phaseE_basis.py and phaseE_unmix.py (~20 min, after
+phase D), which this script does not run.
 
 Numbers quoted in docs/lunar-maps/notes.md come from these figures' scripts or
 from the library calls the notes name beside them.
@@ -141,6 +143,13 @@ FIGURES = {
     "phaseD/D06_neutron_inversions": ("phaseD_figures.py", "inversion"),
     "phaseD/D07_inversion_checks": ("phaseD_figures.py", "inversioncheck"),
     "phaseD/D08_cascade_cutaway": ("phaseD_figures.py", "cascade"),
+    # phase E (read phaseE_unmix.py's fits, which read phaseE_spectra.py's pixel
+    # spectra, phaseE_basis.py's refolded bases and phase D's emulator)
+    "phaseE/E01_pixel_fits": ("phaseE_figures.py", "pixel"),
+    "phaseE/E02_unmixed_maps": ("phaseE_figures.py", "maps"),
+    "phaseE/E03_against_level5": ("phaseE_figures.py", "scatter"),
+    "phaseE/E04_non_lunar": ("phaseE_figures.py", "background"),
+    "phaseE/E05_robustness_and_sites": ("phaseE_figures.py", "robustness"),
 }
 
 #: Figures that read the RDR record table (rdr_table.py); it is built first

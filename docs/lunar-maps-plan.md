@@ -360,8 +360,8 @@ control second.
 | A | 1.1 reduction, checked against Level-1; ground-track 3D — **done 2026-12-13**: RDR lacks the orientation correction (measured from the spin flip); Level-1 reproduced in the high periods | 0 | 1–2 weeks |
 | B | 1.4 Th/K maps from peak analysis — **built 2026-12-13, scale open**: line fits with a modelled sensitivity; scatter statistical, but 0.75× the PDS scale for Th and K (Kaguya: 0.86× ours). Closes with 1.2's BGO model | A, existing BGO model | 1 week |
 | C | 1.2 BGO model (veto, background, basis spectra); instrument 3D — **done 2026-12-14**: veto and fitted phototubes reproduce the ground calibration; the spin-flip asymmetry predicted with no flight data fitted (0.6–4 MeV); per-producer bases; the full instrument moves phase B's scale by only 2–7 % | — (parallel with A) | 2 weeks + runs |
-| D | 2.3 Diviner temperature (Use 1: thermal-capture corrections in MCNP and the emulator; Use 2: ice-stability maps and the H fusion test), then 1.3 emulator (≈ 9–12 h MCNP) and 1.5 neutron inversions | C | 2–3 weeks |
-| E | 1.6 full unmixing + validation | B, D | 2 weeks |
+| D | 2.3 Diviner temperature (Use 1: thermal-capture corrections in MCNP and the emulator; Use 2: ice-stability maps and the H fusion test), then 1.3 emulator (≈ 9–12 h MCNP) and 1.5 neutron inversions — **done 2026-12-14**: thermal pumping +41 K at the equator; 36-entry library, LOO 0.7–2.5 % (lines, continua, fast and epithermal) and 3.5–5 % (thermal, captures); MCNP predicts LP-NS's thermal and epithermal rates to 5 %; Sm and H maps | C | 2–3 weeks |
+| E | 1.6 full unmixing + validation — **done 2026-12-14**: closure scale s = 0.996 (MCNP's absolute scale verified); Th, K, U, FeO mapped (r 0.80–0.97 against Level 5); each map's zero is undetermined by the spectra (Th, K anchored as Prettyman did); our contrasts sit between Kaguya's and the published LP maps', so phase B's 0.75 is theirs | B, D | 2 weeks |
 | F | 2.2 LOLA + 1.7 low-altitude deconvolution; relief 3D | A | 1–2 weeks |
 | G | 2.4 Kaguya cross-calibration / joint inversion | E | 1–2 weeks |
 | H | 2.5 M3 products and FeO downscaling | E, M3 tiles | 2–3 weeks |
