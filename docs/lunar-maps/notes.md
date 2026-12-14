@@ -1700,7 +1700,7 @@ altitude, so the bases were refolded from phase C's runs, reused with no new tra
   y = s·[Σ_e w_e Σ_tag Y_tag(θ) S_tag(lat) + Σ_X ppm_X D_X(lat) + continua] + Σ_m g_m G_m
 
 - **Unknowns.** Si, Al, Mg, Ca, Fe and Ti weight fractions, with O tied by stoichiometry;
-  K, Th and U in ppm.
+  K and Th in ppm. U is tied to Th at Th/U = 3.67 (lesson 4 below).
 - **Fixed parts.** Na and Cr at 0.34 and 0.17 wt%, Mn at FeO/71; Sm and H from phase D's
   neutron inversion, Gd = 1.25 Sm.
 - **Y_tag(θ).** Each producer's photons per unit abundance at the pixel's transport
@@ -1729,75 +1729,151 @@ altitude, so the bases were refolded from phase C's runs, reused with no new tra
    the same for Th and K (0.37 and 220 ppm, Gillis et al. 2004), on phase C's
    farside-highland region. It is the only ground truth in the project, and it touches
    only those two zeros.
+4. **U must be tied to Th.** Fitted free, U's weak lines take part of Th's signal:
+   - Th/U comes out 2.6 in KREEP terrain, where lunar rocks and soils hold 3.6–3.9 at
+     any Th;
+   - Th's contrast is 0.85× Level 5's, U's 1.44×.
+
+   Level 5's Th/U is 3.67 everywhere, so Prettyman tied it too. Tied (`TH_U`):
+   - Th's contrast is 1.00× Level 5's;
+   - the majors move toward Level 5: SiO₂ slope 1.94 → 1.23, TiO₂ 1.46 → 1.16, MgO
+     0.86 → 1.13, K 0.75 → 0.89;
+   - the landing sites move toward the soils.
+
+   χ²/dof rises from 1.066 to 1.079: the tie is not free (see the revisit below).
 
 **The emulator matters for FeO.** Without it the Fe capture yield per unit Fe is the
 highland's everywhere. In mare, where Σₐ is 2.5× higher, that overpredicts capture by
 ~2×, and FeO comes out compressed: slope 0.49 against Level 5. With the emulator it is
-0.81, and the mare's Fe-capture yields are the emulator's (D05, 3.8 %).
+0.76 (0.81 with U free), and the mare's Fe-capture yields are the emulator's (D05,
+3.8 %).
 
-**The result (`main`; E01–E05).**
-- **The closure scale is s = 0.996.** With nothing calibrated on flight data or ground
-  truth, MCNP's absolute photon production, the leakage transport and the GRS model
-  together put each pixel's oxides at 100 % to within 0.4 %. Across nine variants s
-  stays within 0.980–1.041: start, background shapes, emulator off, fit range, low
-  altitude. The model's absolute scale is therefore not where phase B's 0.75 comes
-  from.
-- **The fit.** The median χ²/dof is 1.066. The residuals are flat to ±2σ in both a
+**The result (`main`; E01–E06).**
+- **The closure scale is s = 0.995.** Nothing was calibrated on flight data or ground
+  truth. Even so, MCNP's absolute photon production, the leakage transport and the GRS
+  model together put each pixel's oxides at 100 % to within 0.5 %. Across thirteen
+  variants s stays within 0.978–1.035: start, background shapes and ties, emulator off,
+  fit range, low altitude, U free, line widths. The model's absolute scale is verified.
+- **The fit.** The median χ²/dof is 1.079. The residuals are flat to ±2σ in both a
   highland and a mare pixel (E01).
-- **The Moon's share of the counts** (E04): 37.5 % at 0.75–2.5 MeV and 61 % at
-  5–8 MeV. Phase C predicted 35–60 % from the forward model alone. The four non-lunar
-  shapes are smooth apart from instrumental lines near 0.8–1.5 MeV.
+- **The Moon's share of the counts** (E04): 36 % at 0.75–2.5 MeV and 60 % at 5–8 MeV.
+  Phase C predicted 35–60 % from the forward model alone.
 - **Against Level 5** (E03). The slope is the spread ratio with our own statistical
   noise removed:
 
   | | slope | r | median offset | our 1σ per pixel |
   |---|---|---|---|---|
-  | FeO | 0.81 | 0.80 | +2.3 wt% | 1.0 |
-  | TiO₂ | 1.46 | 0.73 | +0.3 | 1.1 |
-  | MgO | 0.86 | 0.77 | +1.6 | 2.4 |
-  | Al₂O₃ | 0.76 | 0.19 | −4.9 | 4.6 |
-  | CaO | 1.32 | 0.58 | +3.4 | 3.5 |
-  | SiO₂ | 1.94 | 0.63 | +0.4 | 3.7 |
-  | K (anchored) | 0.75 | 0.94 | −179 ppm | 146 |
-  | Th (anchored) | 0.86 | 0.97 | −0.36 ppm | 0.17 |
-  | U | 1.49 | 0.95 | −0.32 ppm | 0.10 |
+  | FeO | 0.76 | 0.79 | +2.3 wt% | 1.0 |
+  | TiO₂ | 1.16 | 0.71 | −0.1 | 1.1 |
+  | MgO | 1.13 | 0.70 | +1.7 | 2.4 |
+  | Al₂O₃ | 0.62 | 0.33 | −6.1 | 4.6 |
+  | CaO | 1.48 | 0.55 | +2.5 | 3.5 |
+  | SiO₂ | 1.23 | 0.73 | +2.3 | 3.4 |
+  | K (anchored) | 0.89 | 0.95 | −157 ppm | 141 |
+  | Th (anchored) | 1.01 | 0.97 | −0.26 ppm | 0.13 |
 
-  - Th, K, U and FeO are maps.
-  - MgO and TiO₂ follow Level 5 with a third more scatter.
-  - Al₂O₃, CaO and SiO₂ are barely constrained per 2° pixel. Their lines are weak or
-    blended: Al 7.72 with Fe 7.63, Al 2.21 with H 2.22, Si's narrow range. Their
-    slopes mean little at r ≤ 0.6.
-- **Against Kaguya** (Ge spectrometer, calibrated independently): our Th contrasts are
-  1.26× Kaguya's and our K 1.19×. Level 5's are 1.46× and 1.59×. Ours sits between the
-  two instruments, as phase B's line method did.
-- **The 0.75 of phase B, after phase E.** Two independent routes, a computed line
-  sensitivity (phase B) and a closure-calibrated full unmixing (here), put our Th
-  contrasts at 0.78–0.86 of the published LP maps. The absolute scale behind the
-  second is verified by closure to 0.4 %. Kaguya's Th contrasts are lower still. **The
-  published LP Th and K maps are the outlier.**
+  - Th, K and FeO are maps; TiO₂, MgO and SiO₂ follow Level 5 with more scatter.
+  - Al₂O₃ and CaO are barely constrained per 2° pixel, and they trade against each
+    other. In the anchor region ours are 18 and 23 wt%, Level 5's 26 and 17; the sum
+    agrees. Their lines are weak or blended: Al 7.72 MeV with Fe 7.63, Al 2.21 with
+    H 2.22, Ca's mostly under Fe's.
+  - The majors' zeros are as free as Th's (lesson 3). FeO's +2.3 wt% offset is that:
+    5.9 wt% in the anchor region, against the feldspathic meteorites' ~4.4.
+- **Against Kaguya** (Ge spectrometer, calibrated independently; bin means, so noise
+  enters neither axis): our Th contrast is 1.43× Kaguya's, Level 5's 1.43× and
+  Lawrence's 1.34×. Our K is 1.41× Kaguya's.
 - **The landing sites** (anchored Th, 2° pixels):
 
   | Site | Soil | Ours | Level 5 |
   |---|---|---|---|
-  | Apollo 11 | 1.94 | 1.30 | 1.49 |
-  | Apollo 12 | 5.8 | 5.51 | 7.80 |
-  | Apollo 14 | 12.7 | 8.45 | 10.74 |
-  | Apollo 16 | 2.2 | 1.93 | 2.45 |
+  | Apollo 11 | 1.94 | 1.84 | 1.49 |
+  | Apollo 12 | 5.8 | 6.50 | 7.80 |
+  | Apollo 14 | 12.7 | 9.71 | 10.74 |
+  | Apollo 16 | 2.2 | 2.06 | 2.45 |
 
-  A 150-km footprint dilutes the Fra Mauro soil's 12.7 ppm in every map.
-- **Latitude.** With the background tied to the cosmic-ray level only, the
-  pole-minus-equator bias against Level 5 is 0.0 wt% SiO₂, −0.1 TiO₂, +0.3 ppm Th and
-  +1.8 wt% FeO. The FeO residue is the open latitude item.
+  A 150-km footprint dilutes the Fra Mauro soil's 12.7 ppm in every map. At the other
+  three sites ours is nearer the soil than Level 5.
+- **Latitude.** Pole minus equator against Level 5: −0.2 wt% SiO₂, −0.1 TiO₂,
+  +0.2 ppm Th, +1.7 wt% FeO. The FeO residue is the open latitude item.
 
 **The variants** (E05; slopes against Level 5):
 - **The degeneracy, shown.** Free amplitudes from a uniform start give a Th slope of
-  −0.5. The same fit from a Level-5 start returns Level 5 (Th 1.05).
+  −0.5. The same fit from a Level-5 start returns Level 5 (Th 1.07).
 - **Tied fits are stable.** Varying the start, the number of shapes (3–5) or the
-  latitude term moves the Th slope only within 0.81–0.88.
-- **Low altitude** (32 km, sharper footprint): Th 0.99, K 0.87 against Level 5's high1
+  latitude term moves the Th slope only within 0.95–1.03.
+- **Low altitude** (32 km, sharper footprint): Th 1.14, K 1.00 against Level 5's high1
   maps. The sharper maps carry more contrast, as they should.
-- **Fit above 1.5 MeV** loses Mg's 1.37 MeV line (MgO slope 3.0) and keeps s at 0.98.
+- **Fit above 1.5 MeV** loses Mg's 1.37 MeV line (MgO slope 2.5).
+- **A background that follows LP-NS's fast rate fails.** The lunar neutrons that reach
+  the crystal make lines of its own, and the fast rate does follow the terrain. But the
+  fast rate is ⟨A⟩, so the background takes the composition with it: our mare ΔFeO
+  falls from 8.3 to 1.5 wt% (Level 5: 12.9), and Th to 0.76.
+
+**Revisit: two Th scales in one fit (E06).** Phase B measured Th on the 2.614 MeV
+photopeak and found 0.75× the published maps; phase E's full fit finds 1.00×. Both use
+the same MCNP sensitivity, so the difference had to be found in the spectrum.
+- **What the photopeak asks for.** α refits the 2.40–2.95 MeV region alone: the Th
+  counts plus the residual there, against a × the model's Th counts plus a line.
+  - In KREEP pixels α = 0.76 with U tied and 0.90 with U free. The peak-only Th is
+    0.76 × 1.00 = 0.89 × 0.85 ≈ **0.76× Level 5 either way**: phase B's number.
+  - The 2.614 MeV photopeak gives one scale whatever else is assumed. The full fit's
+    extra Th comes from the rest of the spectrum.
+- **Where.** Against feldspathic highland, the data exceed the model between 0.75 and
+  1.4 MeV in all non-highland terrain:
+  - low-Th mare: +7 and +5 counts per pixel in 0.75–0.9 and 1.05–1.4 MeV;
+  - KREEP highland: +11 and +9;
+  - KREEP mare: +16 and +13;
+
+  that is 1.5–3 % of the counts. Th, whose series is strong there (Ac-228's 0.911/0.969
+  MeV and its continuum), grows to cover it and overshoots the photopeak by 30 %.
+- **What it is partly.** The residual has a line-width signature: wings above zero,
+  centres below, around 0.9 and 1.46 MeV. Its second-derivative fit asks for ~40 keV of
+  extra σ at 0.9 MeV in every group, and explains ~46 % of the residual's variance
+  below 1.6 MeV.
+  - Widening the basis's lines by that amount (σ₀·(0.9/E), `broaden`) lowers χ²/dof
+    from 1.079 to 1.065 over 11,000 pixels. BGO is wider at 0.9 MeV than √E from 2.6
+    MeV says; for plan 1.2.
+  - α only moves to 0.80, and Th stays at 0.99× Level 5.
+- **What it follows: Σₐ.** Per pixel, the residual summed over 0.75–0.9 MeV correlates
+  (Spearman) with phase D's Σₐ at +0.68 and with the thermal rate at −0.66:
+
+  | Band (MeV) | Σₐ | FeO | Th | FeO after Σₐ | Th after Σₐ |
+  |---|---|---|---|---|---|
+  | 0.75–0.9 | +0.68 | +0.50 | +0.58 | +0.08 | +0.13 |
+  | 1.05–1.4 | +0.55 | +0.50 | +0.60 | +0.17 | +0.24 |
+  | 2.0–3.0 | −0.59 | −0.48 | −0.46 | −0.12 | −0.04 |
+
+  Latitude (−0.05) and the cosmic-ray level (−0.15) do not enter. Where Σₐ is high,
+  the model makes too few photons at 0.75–1.4 MeV and too many at 2–3 MeV. As Σₐ
+  rises, the thermal neutrons are captured by Fe, Ti, Gd and Sm instead of Si, Ca and
+  O. So the suspect is the **capture spectra**:
+  - their low-energy cascade members (ENDF photon-production data are thinnest there);
+  - the Gd, Sm and H capture yields, which phase E takes from the Fe-capture proxy
+    because their leave-one-out exceeds 5 %.
+
+  **Doubling phase D's Sm and Gd** lowers χ²/dof from 1.0795 to 1.0756 and moves α from
+  0.76 to 0.81: the right direction, a fraction of the way. It also lifts FeO's slope
+  from 0.76 to 0.96. FeO's compression and Th's two scales may share one cause.
+- **What it is not.**
+  - Not U: tied or free, the photopeak's answer is the same.
+  - Not the detector's neutron lines following the terrain: that background takes FeO
+    with it.
+  - Not the resolution alone.
+- **Where it stands.**
+  - The photopeak is the cleanest Th signal: one line, its sensitivity checked against
+    Lawrence's ground calibration (phase B item 2). It says 0.76× Level 5.
+  - Kaguya's Ge resolves photopeaks, and its Th contrast is 0.70× Level 5's.
+  - The full spectrum, and Lawrence's window with its Th-correlated continuum
+    (phase B item 5), say ~1.0×, from counts below 1.4 MeV that the model does not
+    make.
+  - Until that excess has a source, **Th's contrast is 0.76–1.00× Level 5's, with
+    the evidence favouring the low end**. `main` reports the full fit; E06 carries the
+    photopeak's correction.
+- **Next.** An MCNP check of Fe, Ti, Gd and Sm capture spectra below 1.5 MeV against
+  evaluated capture-gamma data (EGAF/CapGam). Also an emulator library with ~10⁶
+  histories, so that Gd, Sm and H capture yields need no proxy.
 
 **Not done.** The plan asks for full covariance: per-pixel 1σ is out, the correlations
-are not written yet. Also not done: validation against the returned soils' majors, and
-the half-degree deconvolution (1.7, phase F).
+are not written yet. Also not done: validation against the returned soils' majors, the
+half-degree deconvolution (1.7, phase F), and the source of the low-energy excess
+(capture spectra, above).

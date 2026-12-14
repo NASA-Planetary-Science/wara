@@ -65,9 +65,10 @@
    smoothings, and the regression slope would fall below 1 from resolution alone. The
    low phase would sharpen the maps 3×, with fewer records per pixel (median 34) and a
    background that the RDR's solid-angle scaling handles to 1.5 %.
-6. Closure gives s = 0.996, so MCNP's absolute scale is right to 0.4 %. Yet our Th
-   contrasts are still 0.86× Level 5's, and 0.78× Lawrence's in phase B. Two
-   independent routes agree, and Kaguya's Ge spectrometer sits lower still (our Th is
-   1.26× Kaguya's). The 0.75 was never our model. The published LP maps carry more
-   contrast than either our physics or Kaguya does, and the question is now theirs to
-   answer: their background treatment, and the ground truth in their calibration.
+6. Closure gives s = 0.995, so MCNP's absolute scale is right to 0.5 %. That rules
+   out the model's scale as the source of phase B's 0.75. Then the revisit (E06): the
+   2.614 MeV photopeak inside the full fit still asks for 0.76× Level 5. The full fit
+   reaches 1.00× only by giving Th a 0.75–1.4 MeV excess that the model does not make.
+   So the 0.75 lives in the spectrum: the photopeak (and Kaguya's resolved lines) say
+   ~0.76×, and everything that lets Th-correlated low-energy counts count as Th says
+   ~1.0×. What makes those counts is the open question.

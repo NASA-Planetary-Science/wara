@@ -51,6 +51,10 @@ FIT = (0.75, 8.9)
 MAJORS = {"O": None, "Si": ("SiO2", 0.4674), "Al": ("Al2O3", 0.5293), "Mg": ("MgO", 0.6030),
           "Ca": ("CaO", 0.7147), "Fe": ("FeO", 0.7773), "Ti": ("TiO2", 0.5995)}
 DECAY = ("K", "Th", "U")
+#: Th/U, tied. Lunar rocks and soils hold Th/U = 3.6-3.9 whatever their Th,
+#: and Level 5 is 3.67 everywhere. Fitted free, U's weak lines take part of
+#: Th's signal (Th/U 2.6 in KREEP terrain, Th's contrast 0.85 of Level 5's).
+TH_U = 3.67
 #: Fixed minor oxides, wt %, with MnO following FeO (lunar Fe/Mn ~ 70).
 MINOR = {"Na": 0.0034, "Cr": 0.0017}
 CONTINUA = ("bremsstrahlung", "annihilation", "K x-rays", "everything else")
@@ -65,11 +69,21 @@ def rebin(spectrum, edges, centres_out, width):
     return np.interp(hi, edges, cum) - np.interp(lo, edges, cum)
 
 
-def components(energy, period="high"):
+def extra_broadening(energy, sigma0, power):
+    """A channel-to-channel matrix that widens every line by a Gaussian of
+    sigma0 * (0.9 MeV / E)**power (MeV), in quadrature with what is there.
+    Each source channel's counts are kept."""
+    sig = sigma0 * (0.9 / energy) ** power
+    k = np.exp(-0.5 * ((energy[:, None] - energy[None, :]) / sig[None, :]) ** 2)
+    return k / k.sum(0, keepdims=True)
+
+
+def components(energy, period="high", broaden=None):
     """The phase C bases on the data's channels, per unit:
     ``{tag: (latitudes, channels)}`` per unit leaking current above
     YIELD_EMIN for the element tags and continua, per ppm for decay, plus the
-    reference composition's weights and yields."""
+    reference composition's weights and yields. *broaden* = (sigma0, power)
+    widens them with :func:`extra_broadening`."""
     import phaseC_figures as C
     from mcstudio.lunar_prospector import map_composition
 
@@ -85,6 +99,8 @@ def components(energy, period="high"):
         if label == "total":
             continue
         folded = np.array([rebin(f, edges, energy, width) for f in z["by_label"][label]])
+        if broaden:
+            folded = folded @ extra_broadening(energy, *broaden).T
         if label.endswith("decay"):
             el = label.split()[0]
             out[label] = folded / (ref[el] * 1e6)              # per ppm
@@ -156,9 +172,10 @@ def transport(weights, temperature):
     return {k: np.array([r[k] for r in rows]) for k in rows[0]}
 
 
-def design(comp, Y, ratio, lat, extra):
+def design(comp, Y, ratio, lat, extra, th_u=None):
     """Per-pixel columns ``(n, channels, k)`` for the cations (O tied by
-    stoichiometry) and K, Th, U per ppm, and the fixed part ``(n, channels)``."""
+    stoichiometry) and K, Th, U per ppm, and the fixed part ``(n, channels)``.
+    With *th_u* U is not a column: it is Th/th_u, folded into Th's."""
     def tag_sum(el):
         return sum(Y[t] * np.asarray(ratio(t))[..., None] * at_latitude(comp[t], lat)
                    for t in (f"{el} capture", f"{el} other") if t in comp)
@@ -168,8 +185,11 @@ def design(comp, Y, ratio, lat, extra):
         if ox is None:
             continue
         cols.append(tag_sum(el) + (1.0 / ox[1] - 1.0) * oxygen)
-    for x in DECAY:
-        cols.append(np.broadcast_to(at_latitude(comp[f"{x} decay"], lat), oxygen.shape))
+    for x in decay_columns(th_u):
+        col = at_latitude(comp[f"{x} decay"], lat)
+        if x == "Th" and th_u:
+            col = col + at_latitude(comp["U decay"], lat) / th_u
+        cols.append(np.broadcast_to(col, oxygen.shape))
     fixed = sum(Y[t] * np.asarray(ratio(t))[..., None] * at_latitude(comp[t], lat)
                 for t in CONTINUA if t in comp)
     for el, w in extra.items():
@@ -177,10 +197,15 @@ def design(comp, Y, ratio, lat, extra):
     return np.stack(cols, -1), fixed
 
 
-def pixel_design(comp, Y, ratio, lat, extra, b):
+def decay_columns(th_u=None):
+    """The decay series fitted as free columns: U drops out when tied to Th."""
+    return DECAY if th_u is None else tuple(x for x in DECAY if x != "U")
+
+
+def pixel_design(comp, Y, ratio, lat, extra, b, th_u=None):
     """:func:`design` for the pixels in slice *b*."""
     return design(comp, Y, lambda tag: np.asarray(ratio(tag))[b], lat[b],
-                  {k: v[b] for k, v in extra.items() if k != "O"})
+                  {k: v[b] for k, v in extra.items() if k != "O"}, th_u)
 
 
 def solve(y, var, a, fixed, s, bkg):
@@ -214,8 +239,14 @@ def background(res, var, m):
 
 
 def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
-          parametric=False, period="high", latitude_terms=False, fit_range=FIT):
-    """The whole fit. Returns a dict of per-pixel results and diagnostics."""
+          parametric=False, period="high", latitude_terms=False, fit_range=FIT,
+          th_u=TH_U, fast_tie=False, broaden=None, ree_scale=1.0):
+    """The whole fit. Returns a dict of per-pixel results and diagnostics.
+    *th_u* ties U to Th at that ratio (None fits U free). *fast_tie* lets the
+    background's amplitudes follow LP-NS's fast rate too: the lunar neutrons
+    that reach the crystal make lines of its own (Ge, Bi), and they follow the
+    terrain. *ree_scale* multiplies phase D's Sm and Gd (a test of their
+    capture photons' share)."""
     import phaseD_figures as D
 
     from wara.planetary import abundance
@@ -225,7 +256,7 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
     sel = (e >= fit_range[0]) & (e < fit_range[1])
     good = (z["n"] >= 10) & np.all(np.isfinite(z["mean"][:, sel]), 1)
     y, var, lat = z["mean"][good][:, sel], z["var"][good][:, sel], z["lat"][good]
-    comp, Y, ref = components(e, period)
+    comp, Y, ref = components(e, period, broaden)
     comp = {k: v[:, sel] for k, v in comp.items()}
     t = abundance.read_abundance(2)
     l5 = {k: np.asarray(t[k], float)[good] for k in t}
@@ -237,7 +268,8 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
     pick = (lambda v: np.asarray(v, float)) if start == "level5" else \
         (lambda v: np.full(len(v), float(np.median(v))))
     cat = {el: pick(l5[ox[0]]) * ox[1] for el, ox in MAJORS.items() if ox}
-    ppm = {x: pick(l5[x]) for x in DECAY}
+    decay = decay_columns(th_u)
+    ppm = {x: pick(l5[x]) for x in decay}
     sm, h, temp = 2.7 * np.clip(l5["Th"], 0, None), np.full(n, 50.0), np.full(n, 250.0)
     if emulated:
         try:
@@ -249,6 +281,7 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
         except Exception as exc:                               # noqa: BLE001
             print("phase D not available, using Sm = 2.7 Th, H = 50 ppm:", exc)
             emulated = False
+    sm = sm * ree_scale
     extra = {"Na": np.full(n, MINOR["Na"]), "Cr": np.full(n, MINOR["Cr"]),
              "Sm": sm * 1e-6, "Gd": D.GD_PER_SM * sm * 1e-6, "H": h * 1e-6}
     em, loo = D.emulator() if emulated else (None, None)
@@ -257,30 +290,31 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
     history = []
     for it in range(iterations):
         extra["Mn"] = cat["Fe"] / 0.7773 / 71.0 * 0.7745
+        full = {**ppm, "U": ppm["Th"] / th_u} if th_u else ppm
         w_all = pixel_weights({**cat, "O": sum(cat[el] * (1 / MAJORS[el][1] - 1) for el in cat)},
-                              ppm, extra)
+                              full, extra)
         params = transport(w_all, temp)
         ratio = yield_ratio(em, params, ref_params, loo) if em else (lambda tag: np.ones(n))
         if bkg is None:                                         # first pass: Level 5 fixed
             res = np.empty_like(y)
             for a0 in range(0, n, chunk):
                 b = slice(a0, a0 + chunk)
-                a, fixed = pixel_design(comp, Y, ratio, lat, extra, b)
+                a, fixed = pixel_design(comp, Y, ratio, lat, extra, b, th_u)
                 lunar = s * (np.einsum("nck,nk->nc", a, np.column_stack(
-                    [cat[el][b] for el in cat] + [ppm[x][b] for x in DECAY])) + fixed)
+                    [cat[el][b] for el in cat] + [ppm[x][b] for x in decay])) + fixed)
                 res[b] = y[b] - lunar
             bkg = background(res, var, n_bkg)
             continue
-        w_new, g, chi2 = np.empty((n, len(cat) + 3)), np.empty((n, n_bkg)), np.empty(n)
+        w_new, g, chi2 = np.empty((n, len(cat) + len(decay))), np.empty((n, n_bkg)), np.empty(n)
         res = np.empty_like(y)
         for a0 in range(0, n, chunk):
             b = slice(a0, a0 + chunk)
-            a, fixed = pixel_design(comp, Y, ratio, lat, extra, b)
+            a, fixed = pixel_design(comp, Y, ratio, lat, extra, b, th_u)
             w_new[b], g[b], chi2[b], _, _ = solve(y[b], var[b], a, fixed, s, bkg)
             lunar = s * (np.einsum("nck,nk->nc", a, w_new[b]) + fixed)
             res[b] = y[b] - lunar
         cat = {el: w_new[:, i] for i, el in enumerate(cat)}
-        ppm = {x: w_new[:, len(cat) + i] for i, x in enumerate(DECAY)}
+        ppm = {x: w_new[:, len(cat) + i] for i, x in enumerate(decay)}
         closure = sum(cat[el] / MAJORS[el][1] for el in cat) + MINOR["Na"] / 0.742 \
             + MINOR["Cr"] / 0.684
         s_new = s * float(np.median(closure))
@@ -299,21 +333,25 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
         sl2 = np.sin(np.radians(lat)) ** 2
         x = np.column_stack([np.ones(n), over / np.median(over) - 1]
                             + ([sl2, sl2 ** 2] if latitude_terms else []))
+        if fast_tie:
+            fast = np.asarray(D.pixels()["fast"], float)[good]
+            fast = np.where(np.isfinite(fast), fast, np.nanmedian(fast))
+            x = np.column_stack([x, fast / np.median(fast) - 1])
         coef, *_ = np.linalg.lstsq(x, g, rcond=None)
         g_fixed = x @ coef
         explained = 1 - np.var(g - g_fixed, 0) / np.var(g, 0)
         print("background amplitudes explained by the tie:", np.round(explained, 3))
-        cov = np.zeros((n, len(cat) + 3, len(cat) + 3))
+        cov = np.zeros((n, len(cat) + len(decay), len(cat) + len(decay)))
         for it in range(4):
-            w_new = np.empty((n, len(cat) + 3))
+            w_new = np.empty((n, len(cat) + len(decay)))
             for a0 in range(0, n, chunk):
                 b = slice(a0, a0 + chunk)
-                a, fixed = pixel_design(comp, Y, ratio, lat, extra, b)
+                a, fixed = pixel_design(comp, Y, ratio, lat, extra, b, th_u)
                 target = y[b] - g_fixed[b] @ bkg
                 w_new[b], _, chi2[b], res[b], cov[b] = solve(target, var[b], a, fixed, s,
                                                              bkg[:0])
             cat = {el: w_new[:, i] for i, el in enumerate(cat)}
-            ppm = {x_: w_new[:, len(cat) + i] for i, x_ in enumerate(DECAY)}
+            ppm = {x_: w_new[:, len(cat) + i] for i, x_ in enumerate(decay)}
             closure = sum(cat[el] / MAJORS[el][1] for el in cat) + MINOR["Na"] / 0.742 \
                 + MINOR["Cr"] / 0.684
             print(f"parametric {it}: s = {s:.4f}, closure {np.median(closure):.4f}, "
@@ -328,7 +366,11 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
     if parametric:
         sd = np.sqrt(np.einsum("nii->ni", cov))
         errors = {MAJORS[el][0]: 100 * sd[:, i] / MAJORS[el][1] for i, el in enumerate(cat)}
-        errors.update({x_: sd[:, len(cat) + i] for i, x_ in enumerate(DECAY)})
+        errors.update({x_: sd[:, len(cat) + i] for i, x_ in enumerate(decay)})
+        if th_u:
+            errors["U"] = errors["Th"] / th_u
+    if th_u:
+        ppm["U"] = ppm["Th"] / th_u
     return {"good": good, "lat": lat, "bounds": z["bounds"][good], "errors": errors,
             "oxides": oxides, "ppm": ppm, "s": s, "history": history, "chi2": chi2,
             "g": g, "bkg": bkg, "energy": e[sel], "l5": l5, "residual": res,
@@ -343,6 +385,15 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
 #: Moon, with the emulator's transport.
 VARIANTS = {
     "main": {"n_bkg": 4, "parametric": True, "start": "uniform"},
+    "background follows fast neutrons": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                         "fast_tie": True},
+    "lines wider below 1.5 MeV": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                  "broaden": (0.040, 1.0)},
+    "lines wider everywhere": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                               "broaden": (0.040, 0.0)},
+    "Sm and Gd doubled": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                          "ree_scale": 2.0},
+    "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
     "low altitude": {"n_bkg": 4, "parametric": True, "start": "uniform", "period": "low"},
@@ -377,6 +428,9 @@ def anchored(out, q):
 
 
 #: What is kept of every variant; "main" keeps the spectra too.
+#: Variants saved whole, residuals included, for phaseE_figures.py's E06.
+FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
+        "lines wider everywhere", "Sm and Gd doubled")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 
@@ -386,7 +440,7 @@ def main(names=None):
     for name in names or VARIANTS:
         print(f"== {name}", flush=True)
         out = unmix(**VARIANTS[name])
-        keep = out if name == "main" else {k: out[k] for k in LIGHT}
+        keep = out if name in FULL else {k: out[k] for k in LIGHT}
         path = OUT / f"unmixed-{name.replace(', ', '-').replace(' ', '_')}.pkl"
         with open(path, "wb") as f:
             pickle.dump(keep, f)

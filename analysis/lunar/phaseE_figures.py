@@ -276,8 +276,93 @@ def fig_robustness():
         print(f"{s}: soil {a}, ours {b:.2f}, L5 {c:.2f}")
 
 
+def th_contribution(name):
+    """Each pixel's modelled Th-series counts (U folded in when tied), on the
+    fitted channels, with its scale s."""
+    import phaseE_unmix as U
+    out = fit(name)
+    z = np.load(ROOT / "pixel_spectra.npz")
+    e = z["energy"]
+    sel = (e >= U.FIT[0]) & (e < U.FIT[1])
+    comp, _, _ = U.components(e, "high", U.VARIANTS[name].get("broaden"))
+    col = U.at_latitude(comp["Th decay"][:, sel], out["lat"])
+    th_u = U.VARIANTS[name].get("th_u", U.TH_U)
+    if th_u:
+        col = col + U.at_latitude(comp["U decay"][:, sel], out["lat"]) / th_u
+    return out["s"] * col * out["ppm"]["Th"][:, None]
+
+
+def photopeak_alpha(name, groups):
+    """For each pixel group, the Th the 2.40-2.95 MeV region asks for, over
+    the Th of the full fit: the Th counts plus the residual there, fitted as
+    a times the model's Th counts plus a straight line."""
+    out = fit(name)
+    ee = out["energy"]
+    win = (ee > 2.40) & (ee < 2.95)
+    c = th_contribution(name)
+    alphas = []
+    for g in groups:
+        r = (out["residual"][g] + c[g])[:, win].sum(0)
+        cc, v = c[g][:, win].sum(0), out["var"][g][:, win].sum(0)
+        x = ee[win]
+        a = np.column_stack([cc, np.ones_like(x), x - 2.6]) / np.sqrt(v)[:, None]
+        alphas.append(np.linalg.lstsq(a, r / np.sqrt(v), rcond=None)[0][0])
+    return np.array(alphas)
+
+
+def fig_excess():
+    """E06: what the model misses in non-highland terrain, and what it does
+    to Th."""
+    l5 = fit("main")["l5"]
+    feo, th = np.asarray(l5["FeO"], float) * 100, np.asarray(l5["Th"], float)
+    ref = (feo < 6) & (th < 1)
+    groups = {"low-Th mare (FeO > 14, Th < 2.5)": (feo > 14) & (th < 2.5),
+              "KREEP highland (FeO < 10, Th > 4)": (feo < 10) & (th > 4),
+              "KREEP mare (FeO > 14, Th > 5)": (feo > 14) & (th > 5)}
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.6), gridspec_kw={"width_ratios": [1.6, 1]})
+    ax = axes[0]
+    out = fit("main")
+    ee = out["energy"]
+    width = float(np.median(np.diff(ee)))
+    kernel = np.ones(5) / 5
+    for i, (label, g) in enumerate(groups.items()):
+        d = out["residual"][g].mean(0) - out["residual"][ref].mean(0)
+        ax.plot(ee, np.convolve(d, kernel, "same") / width, color=f"C{i}",
+                label=f"{label}, n = {g.sum()}")
+    c = th_contribution("main")
+    g = groups["KREEP mare (FeO > 14, Th > 5)"]
+    ax.plot(ee, (c[g].mean(0) - c[ref].mean(0)) / width * 0.1, "k--", lw=1,
+            label="model Th series, KREEP mare, x 0.1")
+    ax.axhline(0, color="0.6", lw=0.8)
+    for line in (0.847, 1.238, 2.614):
+        ax.axvline(line, color="0.8", lw=0.8, zorder=0)
+    ax.set(xscale="log", xlabel="Energy (MeV)", ylabel="Data minus model, minus highland's (counts/MeV)",
+           title="Residual against feldspathic highland (main fit, 5-channel mean)")
+    ax.set_xticks([0.8, 1, 1.5, 2, 3, 4, 6, 8])
+    ax.set_xticklabels(["0.8", "1", "1.5", "2", "3", "4", "6", "8"])
+    ax.legend(fontsize=8)
+    ax = axes[1]
+    bins = ((1, 3), (3, 6), (6, 99))
+    for i, (name, label) in enumerate((("main", "U tied (main)"), ("U free", "U free"),
+                                       ("background follows fast neutrons",
+                                        "background follows fast neutrons"),
+                                       ("lines wider below 1.5 MeV",
+                                        "lines 40 keV wider at 0.9 MeV"))):
+        o = fit(name)
+        t = o["ppm"]["Th"]
+        a = photopeak_alpha(name, [(t >= lo) & (t < hi) for lo, hi in bins])
+        ax.plot(range(len(bins)), a, "o-", color=f"C{i}", label=label)
+    ax.axhline(1, color="0.6", lw=0.8)
+    ax.set_xticks(range(len(bins)))
+    ax.set_xticklabels([f"{lo}-{hi}" if hi < 99 else f"> {lo}" for lo, hi in bins])
+    ax.set(xlabel="Full-fit Th (ppm)", ylabel="Th from the 2.614 MeV region / full-fit Th",
+           title="What the photopeak asks for", ylim=(0.5, 1.1))
+    ax.legend(fontsize=8)
+    save(fig, "E06_non_highland_excess")
+
+
 FIGS = {"pixel": fig_pixel_fit, "maps": fig_maps, "scatter": fig_scatter,
-        "background": fig_background, "robustness": fig_robustness}
+        "background": fig_background, "robustness": fig_robustness, "excess": fig_excess}
 
 if __name__ == "__main__":
     for key in sys.argv[1:] or FIGS:

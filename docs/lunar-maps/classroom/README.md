@@ -28,6 +28,7 @@ The worked answers are in `answers/`, one file per lesson. Read them after you t
 | 04 | [The instrument, modelled](04_phaseC_instrument.md) | C | ready |
 | 05 | [Temperature, ice and the emulator](05_phaseD_temperature_emulator.md) | D | ready |
 | 06 | [Unmixing the whole spectrum](06_phaseE_unmixing.md) | E | ready |
+| 07 | [Revisit: two Th scales in one fit](07_revisit_two_th_scales.md) | E, revisited | ready |
 
 **Before you start.** You need wara with the `lunar` and `3d` extras, and the data
 root on F: (`wara.planetary.datadir.data_root()`). Phases A–C also need the mission

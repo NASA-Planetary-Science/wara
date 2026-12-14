@@ -150,6 +150,7 @@ FIGURES = {
     "phaseE/E03_against_level5": ("phaseE_figures.py", "scatter"),
     "phaseE/E04_non_lunar": ("phaseE_figures.py", "background"),
     "phaseE/E05_robustness_and_sites": ("phaseE_figures.py", "robustness"),
+    "phaseE/E06_non_highland_excess": ("phaseE_figures.py", "excess"),
 }
 
 #: Figures that read the RDR record table (rdr_table.py); it is built first

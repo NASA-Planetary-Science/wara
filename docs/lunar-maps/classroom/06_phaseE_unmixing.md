@@ -54,27 +54,30 @@ those two and nothing else.
 
 ## Results
 
-- **s = 0.996.** MCNP, the GRS model and the leakage transport give oxides summing to
-  100 % within 0.4 %, and 0.98–1.04 across every variant tried. The model's absolute
+- **s = 0.995.** MCNP, the GRS model and the leakage transport give oxides summing to
+  100 % within 0.5 %, and 0.98–1.04 across every variant tried. The model's absolute
   scale is right.
-- **The Moon's share of the counts:** 37 % at 0.75–2.5 MeV and 61 % at 5–8 MeV, as
+- **The Moon's share of the counts:** 36 % at 0.75–2.5 MeV and 60 % at 5–8 MeV, as
   phase C predicted.
 - **Against Level 5**, as the slope with our own noise removed and r:
-  - Th 0.86 / 0.97;
-  - K 0.75 / 0.94;
-  - FeO 0.81 / 0.80;
-  - MgO 0.86 / 0.77;
-  - TiO₂ 1.46 / 0.73.
+  - Th 1.01 / 0.97;
+  - K 0.89 / 0.95;
+  - FeO 0.76 / 0.79;
+  - TiO₂ 1.16 / 0.71;
+  - MgO 1.13 / 0.70.
 
-  Al₂O₃, CaO and SiO₂ are barely constrained per pixel (r ≤ 0.6).
-- **Against Kaguya:** our Th contrasts are 1.26× Kaguya's, and Level 5's are 1.46×.
-- **The emulator lifts FeO's slope** from 0.49 to 0.81: Fe capture per unit Fe halves
+  Al₂O₃ and CaO trade against each other (r ≤ 0.55).
+- **U is tied to Th (Th/U = 3.67).** Free, U took part of Th's signal: Th/U came out
+  2.6 in KREEP terrain, and Th's contrast 0.85×.
+- **The emulator lifts FeO's slope** from 0.46 to 0.76: Fe capture per unit Fe halves
   in mare.
 - **The degeneracy, seen.** Free background amplitudes from a uniform start give a Th
   slope of −0.5. From a Level-5 start they give back Level 5.
-- **A background that follows latitude** puts a 4 wt% SiO₂ bias between pole and
-  equator. The spacecraft rides with the GRS, so its background should not follow
-  latitude, and the main fit does not let it.
+- **Two Th scales (E06).** The 2.614 MeV photopeak alone asks for 0.76× the full fit's
+  Th, which is phase B's 0.75 again. The rest comes from a 0.75–1.4 MeV excess in all
+  non-highland terrain that the model does not make. Part of it is lines wider than
+  the √E law at 0.9 MeV; the rest is open. Kaguya's photopeaks side with the low
+  scale.
 
 ## Numbers to carry
 
