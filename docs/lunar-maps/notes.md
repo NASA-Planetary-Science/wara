@@ -1488,3 +1488,182 @@ open item, not with this figure.
   component in phase E, or a bus model;
 - the 1–2 points of asymmetry above 4 MeV (step 3);
 - the 0.78 scale against the PDS maps, with Kaguya at 0.86× ours (step 6).
+
+### 2026-12-14 — Phase D: temperature at depth, ice, the composition emulator, the neutron inversion
+
+Phase D prepares the unmixing (plan 1.3, 1.5, 2.3). The temperature the neutrons see
+comes from Diviner. The composition dependence of every output comes from an MCNP
+library, fitted as a smooth function of a few transport parameters. With that function,
+the two neutron rates invert for Sm and H.
+
+**Use 1: the temperature below the diurnal skin (D01).** Library code is in
+`wara.planetary.diviner`: `kirchhoff`, `depth_temperature`, `subsurface_maps`.
+- **Method.** The regolith's conductivity has a radiative term,
+  k = k_c(1 + χ(T/350 K)³), with χ = 2.7 (Hayne et al. 2017). Below the skin the mean
+  heat flux vanishes, so the lunation mean of the Kirchhoff transform
+  F(T) = T + χT⁴/(4·350³) is conserved with depth. `depth_temperature` inverts the
+  mean of F, by Newton, on each 0.5° bin's gap-filled Diviner GCP curve. No heat
+  equation and no thermal-inertia map are needed.
+- **Result.** Zonal means at depth, against the surface mean:
+
+  | Where | Below the skin | Surface mean | Pumping |
+  |---|---|---|---|
+  | Equator | 259 K | 217 K | +41 K |
+  | ±60° | 203 K | 181 K | +23 K |
+  | 85°N | 115 K | 110 K | +5 K |
+  | 85°S | 122 K | 116 K | +6 K |
+
+- **A check by hand.** A toy equator, 390·cos(h)^¼ K by day with a 100 K floor and
+  100 K at night, gives 218 → 261 K. That is the measured pair to 2 K.
+- **Pixels.** The phase D inversion samples this map at the LP pixel centres: 136–262 K.
+
+**Use 2: ice stability (D02, D03).**
+- **Ice depth.** Below 110 K ice is stable for a billion years. `ice_depth` puts the
+  table at skin·ln((T_max − T_deep)/(110 − T_deep)), with a 5 cm skin. It is zero where
+  the surface maximum is below 110 K and NaN where T_deep ≥ 110 K. Counts of 0.5° bins:
+  - stable at the surface: 537;
+  - stable at depth: 9,224, of 259,200.
+- **Cold fraction.** `cold_fraction` is the share of each 2° pixel's bins that are
+  cold at the surface: at most 0.25 (north) and 0.5 (south).
+- **Caveat.** The GCP averages each local time over all seasons. Near the poles its
+  maximum is a lower bound on the annual one, and the cold areas are overestimated.
+- **The H test (D03).** Smooth the cold fraction with LP-NS's footprint (Gaussian,
+  75 km half-width at half-maximum). Remove a ring median from the epithermal rate,
+  then regress it on the smoothed cold fraction, for |lat| > 70°:
+  - north: −1.05 ± 0.17 % per unit fraction (r = −0.16, 1,720 cells);
+  - south: −0.21 ± 0.02 % (r = −0.17, 1,745 cells).
+  The binned deficits are 0.2–0.4 %. Real, but the cold traps explain little of the
+  polar epithermal variance. The slope is a lower bound on the sensitivity: the
+  overestimated cold area, regression dilution, and ring-median subtraction all flatten
+  it.
+
+**The emulator (plan 1.3).** Library code is in `wara.planetary.lp_emulator`; the runs
+are `analysis/lunar/phaseD_emulator_runs.py`.
+- **The library.** `design()` makes 30 Latin-hypercube compositions, plus six anchors.
+  The hypercube's axes:
+  - FeO 2–22 %;
+  - TiO₂ up to 0.6·(FeO − 6), so high only in mare;
+  - Al₂O₃ = 33 − 1.1·FeO ± 3;
+  - Th 0.2–14 ppm, log-uniform;
+  - Sm = 3.2·Th·e^(±0.6);
+  - H 10–2,000 ppm, log-uniform;
+  - T 90–300 K.
+
+  The anchors:
+  - Apollo 16 highland, Apollo 11 and 17 mare, Apollo 14 KREEP;
+  - a ferroan anorthosite;
+  - a cold wet polar highland (1,500 ppm H, 95 K).
+
+  The other oxides are tied as in lunar rocks: CaO = 4.5 + 0.43·Al₂O₃, MgO closing to
+  100 %, K = 231 + 333·Th, U = Th/3.7, Gd = 1.25·Sm. The library spans Σₐ
+  3.7–21×10⁻³ cm²/g and ⟨A⟩ 20.3–26.3.
+- **The runs.** Per composition:
+  - the GCR cascade with FT TAG producers at 100 km (10⁵ histories; statistical errors
+    0.3–0.6 % on the neutron leakage and 0.7–2 % on the line yields);
+  - K, Th and U decay separately;
+  - the three LP-NS detectors on the leaking neutron field.
+
+  About 6 min each.
+- **The model.** The transport parameters, computed from the composition alone by
+  `transport_parameters`, are:
+  - Σₐ, the thermal absorption per gram at 2200 m/s;
+  - ⟨A⟩, the scatter-weighted mean atomic mass;
+  - H (ppm);
+  - T, at depth;
+  - the share of Σₐ that Gd and Sm carry.
+
+  Every output is fitted as
+  ln y = c·[1, ln Σₐ, ⟨A⟩, ln(H + 10), ln(T/250), ln(H + 10)², REE share], by SVD
+  least squares.
+- **The MCNP free-gas `tmp`.** It is set to the pixel's T. The Gd-157 resonance's
+  Doppler width at 250 K is 4 meV against Γ = 107 meV, so cross-section broadening is
+  negligible and the Maxwellian shift is what matters. The Maxwellian average of
+  Gd-157's Lorentzian is flat from 100 to 250 K (0.870 → 0.866 of the peak), so Gd acts
+  nearly as a 1/v absorber below the skin.
+- **Gd against Fe.** 1 ppm Gd absorbs as much as 0.68 wt% Fe, and at Gd = 1.25 Sm it
+  carries 91 % of the REE absorption. The emulator's "Sm" is Gd + Sm in a fixed ratio.
+
+**D04–D05: the library and its leave-one-out.** All 36 compositions ran, at ~6.5 min each.
+- **D04.** The thermal rate falls with Σₐ, by a factor of 3.3 across the library. The
+  epithermal rate is flat to ~100 ppm H and then falls by 45 % to 2,000 ppm. The fast
+  rate rises with ⟨A⟩, and hydrogen pulls it down.
+- **Choosing the features.** Leave-one-out was tested on candidate sets:
+
+  | Feature set | thermal | epithermal | Fe capture |
+  |---|---|---|---|
+  | the five above | 6.9 % | 7.8 % | 6.8 % |
+  | + ln(H + 10)² | 5.4 % | 2.4 % | 4.4 % |
+  | + REE share | 4.2 % | 2.5 % | 3.8 % |
+
+  (ln Σₐ)², the temperature cross terms and ⟨A⟩·ln Σₐ did not help.
+- **The REE share's coefficient is +0.49 in the thermal rate.** At the same Σₐ (at
+  2200 m/s), a soil whose absorption is Gd and Sm keeps more thermal neutrons than one
+  whose absorption is Fe. The Maxwellian average of a resonance lies below its 2200 m/s
+  value (Westcott g < 1).
+- **D05: the result.**
+  - The inelastic lines and the continua reach 0.7–2 %, the fast rate 1.3 % and the
+    epithermal 2.5 %.
+  - The thermal rate (4.2 %) and the capture lines (3.5–5 %) miss the plan's 2 %. The
+    fit's own residual is as large (3.2 % thermal), so this is the model's floor, not
+    overfitting.
+  - H capture (80 %) and Gd/Sm capture (9–13 %) are MCNP-noise-limited at the
+    library's 10⁵ histories.
+  - Phase E uses an emulated yield only where leave-one-out is ≤ 5 %. Otherwise it
+    uses its reaction class's proxy: Fe capture for captures, Si "other" for the rest.
+
+**D06–D07: the neutron inversions.**
+- **Calibration.** One scale per band, on reference pixels at |lat| < 50° with Sm = 2.7
+  Th and H = 50 ppm; the thermal band on Th < 1.5 ppm pixels only. Model over measured:
+  **thermal 0.996, epithermal 1.046**, fast 2.04. MCNP with the LP-NS model predicts
+  the absolute thermal and epithermal rates to 5 %. The fast detector's factor of 2 is
+  the known open item of phase C.
+- **The inversion.** `invert_neutrons` solves the two rates for Sm and H by Newton's
+  method. Two lessons from the first run:
+  - **A backtracking line search.** A clipped Newton step left 2,599 pixels in a
+    two-cycle, H = 50 ↔ 26 ppm, because (ln H)² gives the epithermal rate a turning
+    point. With backtracking, every pixel converges.
+  - **The REE share must be passed everywhere.** In the calibration and in the ⟨A⟩
+    step alike; without it, Sm came out 6 ppm at the median.
+- **Results** (D06, D07), against the published maps pixel for pixel:
+
+  | | r | median difference |
+  |---|---|---|
+  | Sm vs Elphic et al. (2000) | 0.57 | +2.1 ppm |
+  | H vs Feldman et al. (2001, low altitude) | 0.46 | +1.9 ppm |
+  | ⟨A⟩ (fast rate) vs Level 5's oxides | 0.89 | +0.22 |
+
+  - Our Sm follows Procellarum KREEP as Elphic's does. It is noisier, and higher in the
+    highlands: a 1.6 ppm median on Th < 1.5 ppm pixels, where Elphic's is −0.1. The
+    calibration *assumes* Sm = 2.7 Th there, so that offset is ours by construction.
+  - H medians by |latitude|, ours against Feldman's:
+
+    | Latitude | Ours | Feldman |
+    |---|---|---|
+    | 0–50° | 51 ppm | 56 ppm |
+    | 50–70° | 41 ppm | 55 ppm |
+    | 70–80° | 40 ppm | 60 ppm |
+    | 80–90° | 72 ppm | 95 ppm |
+
+    The polar excess is there; ours is smaller and stays flat to 80°.
+- **The temperature (D07).** Diviner's T at depth against a uniform 250 K changes Sm by
+  +0.1 ppm at the equator and −1.5 ppm at the poles. It changes H by +1 ppm and −10 ppm.
+  The polar H sensitivity to T is a third of the polar H excess. The first, 12-entry
+  emulator had the opposite sign (+13 ppm): this number needs the full library.
+
+**The cascade, seen (D08).** `phaseD_cascade_tracks.py` writes PTRAC for 40 GCR
+histories each into the Apollo 16 and high-Ti anchors, ~20 MB each. `local_events`
+puts each history in its entry point's frame. From the tracks:
+- neutrons are born at a median depth of 64–69 cm;
+- thermal neutrons are absorbed at ~129 cm;
+- neutrons that leak made their last collision at a median 4.5 cm;
+- 215 of 762 neutron tracks leak in the highland, 168 of 728 in the mare, where Σₐ is
+  2.5× higher.
+
+LP-NS sees a near-surface sample of a field made about a metre down.
+
+**Phase D closes here.** Carried forward:
+- the thermal rate and capture yields, emulated to 3.5–5 % (the plan's 2 % is met by
+  the inelastic lines, the continua and the fast and epithermal rates);
+- the fast detector's factor of 2;
+- the polar H temperature sensitivity, which the library must settle (−10 ppm now);
+- Sm's zero, which is assumed (Sm = 2.7 Th on the calibration pixels).

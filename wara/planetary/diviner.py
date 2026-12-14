@@ -180,3 +180,88 @@ def local_time_curve(cube, lon, lat):
     j = int(np.clip((lon + 180.0) / 0.5, 0, N_LON - 1))
     hours = (np.arange(cube.shape[0]) + 0.5) * 24.0 / cube.shape[0]
     return hours, cube[:, i, j]
+
+
+# --- below the surface: what the thermal neutrons and the ice see ------------
+
+#: Radiative share of the regolith's conductivity, ``k = kc (1 + chi (T /
+#: 350 K)^3)`` (Hayne et al. 2017, JGR Planets 122, 2371; chi = 2.7).
+HAYNE_CHI = 2.7
+#: Water ice is stable against sublimation over geologic time below about
+#: 110 K (Paige et al. 2010; Siegler et al. 2016).
+ICE_STABLE_K = 110.0
+#: Diurnal thermal skin depth of lunar regolith, cm (Hayne et al. 2017: the
+#: diurnal wave dies by e every ~4-7 cm).
+DIURNAL_SKIN_CM = 5.0
+
+
+def kirchhoff(t, chi=HAYNE_CHI):
+    """``F(T) = int k dT / kc``: the temperature whose mean is conserved with
+    depth. Below the diurnal skin no heat flows on average, so the mean of
+    ``F(T_surface)`` over a lunation is ``F`` of the temperature at depth."""
+    t = np.asarray(t, dtype=float)
+    return t + chi * t ** 4 / (4.0 * 350.0 ** 3)
+
+
+def depth_temperature(cube, chi=HAYNE_CHI):
+    """Temperature below the diurnal skin (~30 cm, where thermal neutrons
+    live), from a filled ``(local time, lat, lon)`` cube of surface ``tbol``.
+
+    Thermal pumping: conductivity rises with temperature, so the hot day
+    pushes heat down more easily than the cold night pulls it back, and the
+    mean at depth exceeds the surface mean -- by 20-40 K at the equator
+    (Vasavada et al. 2012). Solved per pixel by inverting :func:`kirchhoff`
+    with Newton's method; NaN where the surface curve is.
+    """
+    with np.errstate(invalid="ignore"):
+        target = np.nanmean(kirchhoff(cube, chi), axis=0)
+        t = np.nanmean(cube, axis=0).astype(float)
+        for _ in range(30):
+            f = kirchhoff(t, chi) - target
+            t = t - f / (1.0 + chi * t ** 3 / 350.0 ** 3)
+    return t
+
+
+def ice_depth(t_deep, t_max, skin_cm=DIURNAL_SKIN_CM, t_ice=ICE_STABLE_K):
+    """Depth (cm) below which water ice is stable, from the temperature at
+    depth and the surface's maximum: the diurnal swing above the mean dies
+    as ``exp(-z / skin)``, so ice survives where ``t_deep + (t_max - t_deep)
+    exp(-z / skin) < t_ice``. Zero where the surface itself stays cold, NaN
+    where even depth is too warm. The diurnal cycle only: the GCP bins do not
+    separate seasons, so polar seasonal maxima are not in it.
+    """
+    t_deep, t_max = np.asarray(t_deep, float), np.asarray(t_max, float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        z = skin_cm * np.log((t_max - t_deep) / (t_ice - t_deep))
+    z = np.where(t_max < t_ice, 0.0, z)
+    return np.where(t_deep < t_ice, np.maximum(z, 0.0), np.nan)
+
+
+def cold_fraction(t_max, block=4, t_ice=ICE_STABLE_K):
+    """Share of the 0.5-degree bins in each ``block x block`` group whose
+    maximum stays below *t_ice*: the cold-trap area fraction per coarser
+    pixel (4 -> 2 degrees). Bins with no data count as warm."""
+    t = np.asarray(t_max, float)
+    n_lat, n_lon = t.shape
+    cold = np.where(np.isfinite(t), t < t_ice, False).astype(float)
+    return cold.reshape(n_lat // block, block, n_lon // block, block).mean(axis=(1, 3))
+
+
+def subsurface_maps(data_dir=None, download=True, max_gap_h=3.0, chi=HAYNE_CHI):
+    """:func:`diurnal_maps` plus what lies beneath: ``"depth"`` (temperature
+    below the diurnal skin), ``"pumping"`` (depth minus surface mean),
+    ``"ice_depth"`` (cm) and ``"cold_fraction"`` (2-degree pixels)."""
+    cube = fill_local_time(tbol_cube(data_dir, download), max_gap_h)
+    maps = diurnal_maps(data_dir, download, max_gap_h)
+    deep = depth_temperature(cube, chi)
+    kw = {"source": GCP_BASE_URL, "citation": GCP_CITATION}
+    maps["depth"] = LunarMap.from_raster(deep, name="T below the diurnal skin", unit="K",
+                                         **kw)
+    maps["pumping"] = LunarMap.from_raster(deep - maps["mean"].values,
+                                           name="Thermal pumping", unit="K", **kw)
+    maps["ice_depth"] = LunarMap.from_raster(ice_depth(deep, maps["max"].values),
+                                             name="Ice-stability depth", unit="cm", **kw)
+    maps["cold_fraction"] = LunarMap.from_raster(
+        cold_fraction(maps["max"].values), name="Cold-trap area fraction",
+        unit="fraction", **kw)
+    return maps

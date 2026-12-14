@@ -206,3 +206,63 @@ On the 2° pixels the scatter against the PDS maps is at the statistical level
 0.75 times the published maps (0.78 and 0.69 with `direction=True`). That scale is an open result of the lunar-maps
 project, not a setting; see its notes. `examples/planetary/example_lp_line_abundances.py`
 runs these steps.
+
+## Below the surface: temperature, ice, and the composition emulator
+
+**Temperature at depth.** Thermal neutrons live tens of centimetres down, below the
+diurnal skin (~5 cm), where the regolith's temperature no longer swings with the day.
+`diviner.depth_temperature` gets it from Diviner's surface curve without solving the
+heat equation. Below the skin no heat flows on average, so the lunation mean of the
+Kirchhoff transform F(T) = ∫k dT/k_c is conserved with depth. The radiative
+conductivity term (Hayne et al. 2017, χ = 2.7) makes F rise faster than T. The hot day
+therefore pushes heat down more easily than the night pulls it back, and the
+temperature at depth sits above the surface mean: by ~40 K at the equator ("thermal
+pumping"). `subsurface_maps` adds four maps to `diurnal_maps`:
+- `depth`, the temperature below the skin;
+- `pumping`, depth minus the surface mean;
+- `ice_depth`, the depth below which water ice is stable (110 K; `ice_depth`);
+- `cold_fraction`, the share of 0.5° bins per 2° pixel whose maximum stays below 110 K.
+
+The GCP averages each local-time bin over all seasons, so near the poles its maximum
+understates the annual one. The ice maps are for the diurnal cycle only.
+
+```python
+from wara.planetary import subsurface_maps
+m = subsurface_maps()                 # Diviner GCP on the data drive
+t_neutrons = m["depth"]               # what a thermal neutron sees, K
+```
+
+**The composition emulator.** A cascade MCNP run takes minutes; a map has ~10⁴
+pixels. `lp_emulator` holds the alternative Prettyman et al. (2006) used:
+- `design` builds a library of compositions spanning the lunar range: a Latin
+  hypercube in FeO, TiO2, Al2O3, Th, Sm/Th, H and temperature, with the oxides tied as
+  lunar rocks tie them, plus six anchor soils;
+- MCNP runs the library once;
+- `Emulator.fit` learns how each output depends on five transport parameters,
+  computed in microseconds by `transport_parameters`:
+  - the macroscopic thermal absorption Σₐ (cm²/g);
+  - the scatter-weighted mean atomic mass ⟨A⟩;
+  - H (ppm);
+  - the temperature at depth;
+  - the share of Σₐ that Gd and Sm carry (`ree_share`). Their resonances sit inside
+    the thermal Maxwellian, so the same Σₐ at 2200 m/s absorbs a real thermal field
+    less when they carry it.
+
+  ln(output) is linear in ln Σₐ, ⟨A⟩, ln(H + 10), ln(H + 10)², ln(T/250) and the REE
+  share. The features were chosen by leave-one-out (`FEATURE_NAMES`).
+
+The outputs are the three LP-NS rates and each element's photon yield per unit
+abundance. `Emulator.leave_one_out` predicts each composition from the others.
+
+`invert_neutrons` inverts the thermal and epithermal rates of each pixel for Sm (with
+Gd = 1.25 Sm) and H, given the rest of the composition. Two equations in two unknowns,
+solved by Newton's method with a backtracking line search, inside the library's range.
+
+```python
+from wara.planetary import lp_emulator as E
+entries, params, outputs = E.load_library(data_root("mcnp/phaseD/emulator"))
+em = E.Emulator.fit(params, {k: outputs[k] for k in ("thermal", "epithermal", "fast")})
+sm_h = E.invert_neutrons(em, thermal, epithermal, base_params, temperature)
+```
+
+`examples/planetary/example_lunar_emulator.py` runs these steps.

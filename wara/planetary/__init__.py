@@ -31,7 +31,17 @@ from .abundance import (
     read_abundance,
 )
 from .datadir import data_root
-from .diviner import diurnal_maps, download_gcp, local_time_curve, tbol_cube
+from .diviner import (
+    cold_fraction,
+    depth_temperature,
+    diurnal_maps,
+    download_gcp,
+    ice_depth,
+    kirchhoff,
+    local_time_curve,
+    subsurface_maps,
+    tbol_cube,
+)
 from .kaguya import KAGUYA_PRODUCTS, download_kaguya, read_kaguya
 from .lola import (
     LOLA_BASE_URL,
@@ -155,10 +165,12 @@ __all__ = [
     "abundance_rows",
     "build_mission_cache",
     "build_orbit_metadata",
+    "cold_fraction",
     "compare_level1",
     "continuous_doy",
     "data_root",
     "default_texture_path",
+    "depth_temperature",
     "diurnal_maps",
     "download_abundance",
     "download_gcp",
@@ -177,6 +189,8 @@ __all__ = [
     "graticule_traces",
     "grid_points",
     "height_factor",
+    "ice_depth",
+    "kirchhoff",
     "line_abundances",
     "line_centroid",
     "list_grs_products",
@@ -211,6 +225,7 @@ __all__ = [
     "search_m3",
     "sphere_mesh",
     "strip_points",
+    "subsurface_maps",
     "surface_line_flux",
     "tbol_cube",
     "track_colour",

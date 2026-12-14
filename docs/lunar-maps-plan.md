@@ -35,6 +35,12 @@ no new top-level mcstudio tab (features land in Build/Output).
 - **wara owns `LunarMap`** and the data reduction; mcstudio imports wara lazily, as
   `lunar_prospector.py` already does.
 - **M3 is used as measured** — its own bands and published products; no synthetic camera.
+- **A classroom beside the notes.** `docs/lunar-maps/classroom/` teaches each phase to the
+  maintainer: a short lesson (the physics and the data, and what the phase found), a few
+  scripts to write against the real archives, back-of-the-envelope calculations, and a quiz,
+  with worked answers kept apart in `classroom/answers/`. A phase's lesson is written when
+  its notes are; the aim is to know the data, the analysis and the physics well enough to
+  defend every number in the notes without them.
 - **Diviner and the magnetometer are in the fusion.** The other sensors of §3.7 are
   suggestions only and are not downloaded or used until the maintainer says so.
 
@@ -353,7 +359,7 @@ control second.
 | 0 | `data_root()`, readers + downloads (§2), `LunarMap`, notes skeleton | — | 1 week |
 | A | 1.1 reduction, checked against Level-1; ground-track 3D — **done 2026-12-13**: RDR lacks the orientation correction (measured from the spin flip); Level-1 reproduced in the high periods | 0 | 1–2 weeks |
 | B | 1.4 Th/K maps from peak analysis — **built 2026-12-13, scale open**: line fits with a modelled sensitivity; scatter statistical, but 0.75× the PDS scale for Th and K (Kaguya: 0.86× ours). Closes with 1.2's BGO model | A, existing BGO model | 1 week |
-| C | 1.2 BGO model (veto, background, basis spectra); instrument 3D | — (parallel with A) | 2 weeks + runs |
+| C | 1.2 BGO model (veto, background, basis spectra); instrument 3D — **done 2026-12-14**: veto and fitted phototubes reproduce the ground calibration; the spin-flip asymmetry predicted with no flight data fitted (0.6–4 MeV); per-producer bases; the full instrument moves phase B's scale by only 2–7 % | — (parallel with A) | 2 weeks + runs |
 | D | 2.3 Diviner temperature (Use 1: thermal-capture corrections in MCNP and the emulator; Use 2: ice-stability maps and the H fusion test), then 1.3 emulator (≈ 9–12 h MCNP) and 1.5 neutron inversions | C | 2–3 weeks |
 | E | 1.6 full unmixing + validation | B, D | 2 weeks |
 | F | 2.2 LOLA + 1.7 low-altitude deconvolution; relief 3D | A | 1–2 weeks |

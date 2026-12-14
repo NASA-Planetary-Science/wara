@@ -132,6 +132,33 @@ def test_fill_local_time_interpolates_short_gaps_only():
 
 
 # ── M3 / ENVI ───────────────────────────────────────────────────────────────
+def test_thermal_pumping_warms_the_regolith_below_the_surface_mean():
+    # A square day-night wave, 100 K and 390 K: the radiative conductivity
+    # carries the day's heat down better than the night's cold, so the
+    # temperature at depth sits above the 245 K surface mean.
+    hours = np.arange(96)
+    surface = np.where((hours >= 24) & (hours < 72), 390.0, 100.0)
+    cube = surface[:, None, None] * np.ones((96, 1, 1))
+    deep = diviner.depth_temperature(cube)[0, 0]
+    assert 245.0 + 20 < deep < 245.0 + 60
+    assert np.isclose(diviner.kirchhoff(deep), np.mean(diviner.kirchhoff(surface)))
+    # With no radiative share the mean is the mean.
+    assert np.isclose(diviner.depth_temperature(cube, chi=0.0)[0, 0], 245.0)
+
+
+def test_ice_is_stable_where_the_regolith_stays_cold():
+    deep = np.array([80.0, 100.0, 100.0, 150.0])
+    t_max = np.array([105.0, 200.0, 100.0 + 10.0 * np.e, 300.0])
+    z = diviner.ice_depth(deep, t_max, skin_cm=5.0)
+    assert z[0] == 0.0                            # the surface stays cold
+    assert z[1] > 0                               # buried, below a warm top
+    assert np.isclose(z[2], 5.0)                  # swing dies to 10 K at one skin
+    assert np.isnan(z[3])                         # too warm at any depth
+    t = np.full((4, 8), 300.0)
+    t[:2, :4] = 90.0                              # one 2x... block half cold
+    assert diviner.cold_fraction(t, block=4).tolist() == [[0.5, 0.0]]
+
+
 def test_envi_bil_cube_and_gridding(tmp_path):
     lines, bands, samples = 4, 3, 5
     cube = np.arange(lines * bands * samples, dtype="<f4").reshape(

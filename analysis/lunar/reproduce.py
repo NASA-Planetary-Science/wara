@@ -29,7 +29,9 @@ Phase C's figures read phaseC_angular_response.py's MCNP table
 (angular_response.json), phaseC_gcr_field.py's (gcr_field.npz) and
 phaseC_gcr_direct.py's (gcr_direct.npz), phaseC_basis.py's (basis.npz) and
 phaseC_veto_tracks.py's runs, which are likewise not run from here; C02-C10
-also read the mission cache.
+also read the mission cache. Phase D's figures read the MCNP of
+phaseD_emulator_runs.py (the emulator library, ~4 h) and
+phaseD_cascade_tracks.py, not run from here either.
 
 Numbers quoted in docs/lunar-maps/notes.md come from these figures' scripts or
 from the library calls the notes name beside them.
@@ -129,6 +131,16 @@ FIGURES = {
     "phaseC/C10_sensitivity": ("phaseC_figures.py", "sensitivity"),
     "phaseC/C11_veto_tracks_3d": ("phaseC_figures.py", "veto3d"),
     "phaseC/C12_veto_deposits": ("phaseC_figures.py", "vetofates"),
+    # phase D (D01-D03 need Diviner GCP and LP-NS; D04-D07 read
+    # phaseD_emulator_runs.py's MCNP library, D08 phaseD_cascade_tracks.py's runs)
+    "phaseD/D01_temperature_at_depth": ("phaseD_figures.py", "temperature"),
+    "phaseD/D02_ice_stability": ("phaseD_figures.py", "ice"),
+    "phaseD/D03_epithermal_vs_cold_traps": ("phaseD_figures.py", "htest"),
+    "phaseD/D04_emulator_library": ("phaseD_figures.py", "library"),
+    "phaseD/D05_emulator_loo": ("phaseD_figures.py", "loo"),
+    "phaseD/D06_neutron_inversions": ("phaseD_figures.py", "inversion"),
+    "phaseD/D07_inversion_checks": ("phaseD_figures.py", "inversioncheck"),
+    "phaseD/D08_cascade_cutaway": ("phaseD_figures.py", "cascade"),
 }
 
 #: Figures that read the RDR record table (rdr_table.py); it is built first
