@@ -42,6 +42,13 @@ g = np.isfinite(res.th) & np.isfinite(pds.values)
 k, c = np.polyfit(pds.values[g], res.th[g], 1)
 print(f"ours = {k:.3f} x Lawrence {c:+.2f} ppm; median error {np.nanmedian(res.th_err):.2f} ppm")
 
+# 4. The instrument's own 40K: the map's K-Th line against the soils', grouped
+#    by the PDS Th so our Th's noise does not flatten it.
+pds_th = read_special("thoriumhigh").values
+offset, (a, b), (sa, sb) = L.instrumental_k(res.th, res.k, rank=pds_th)
+print(f"K = {a:.0f} + {b:.0f} Th (ours) against {sa:.0f} + {sb:.0f} Th (soils): "
+      f"instrumental K {offset:.0f} ppm")
+
 fig, axes = plt.subplots(1, 2, figsize=(12, 3.6))
 plot_map(res.as_map("Th"), ax=axes[0], cmap="inferno", vmin=0, vmax=10, title="Th, this work")
 plot_map(pds, ax=axes[1], cmap="inferno", vmin=0, vmax=10, title="Th, Lawrence et al. (2000)")

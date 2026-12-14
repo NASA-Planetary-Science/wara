@@ -173,6 +173,19 @@ res = line_abundances(m, read_special("thoriumhigh").bounds, E, R)
 th_map, k_map = res.as_map("Th"), res.as_map("K")
 ```
 
+**The instrument's own K.** 40K in the instrument adds the same 1.461 MeV
+rate everywhere. `instrumental_k` measures it from the map itself. Lunar K and Th
+lie on one line, fixed by the Apollo soils and the feldspathic meteorites
+(`SOIL_TH_K`). The map's own K-Th line has the same slope and a higher intercept,
+and the difference is the instrument. Pass another map of the same pixels as
+`rank` (for example the PDS Th): the line is then fitted through group means, which
+avoids the flattening a fit on noisy Th suffers. On LP the offset is 150-180 ppm.
+
+```python
+offset, _, _ = L.instrumental_k(res.th, res.k, rank=pds_th)
+k = res.k - offset
+```
+
 On the 2° pixels the scatter against the PDS maps is at the statistical level
 (0.34 ppm Th per pixel). The modelled sensitivity puts both Th and K at about
 0.75 times the published maps. That scale is an open result of the lunar-maps

@@ -63,6 +63,11 @@ MOON_RADIUS_KM = 1738.0
 TH_PER_U = 3.7
 AVOGADRO = 6.02214076e23
 YEAR_S = 365.25 * 86400.0
+#: Soil Th and K, ppm, at Apollo 11, 12, 14 and 16 and in the feldspathic
+#: lunar meteorites (Gillis, Jolliff & Korotev 2004, table 1): the ground
+#: truth :func:`instrumental_k` measures a map's K zero against.
+SOIL_TH_K = np.array([[1.94, 1120.0], [5.8, 2000.0], [12.7, 4500.0],
+                      [2.2, 980.0], [0.37, 220.0]])
 
 #: NIST total mass attenuation coefficients mu/rho, cm2/g (Hubbell & Seltzer,
 #: physics.nist.gov/PhysRefData/XrayMassCoef, element tables), at
@@ -370,6 +375,46 @@ def group_mean(values, n, index, var=None):
     return m, (np.asarray(var)[index] * w.reshape(shape) ** 2).sum(0) / w.sum() ** 2
 
 
+def instrumental_k(th, k, weights=None, rank=None, bins=40, th_max=4.0, soils=SOIL_TH_K):
+    """The constant K a map carries that is not the Moon's, ppm.
+
+    The 1.461 MeV line is also made by 40K in the instrument itself (the
+    photomultiplier glass, most likely), which adds the same count rate
+    everywhere. Lunar K and Th follow one line from the feldspathic
+    meteorites to KREEP; *soils* (Th, K) fix it. The map's own K-Th line,
+    over pixels with ``Th < th_max`` (where it is a line), has the same slope
+    if the map's two scales agree, and an intercept higher by the
+    instrumental K.
+
+    A straight fit of K on a noisy Th flattens the slope and lifts the
+    intercept (regression dilution). Given *rank* -- an independent map of
+    the same pixels, e.g. another team's Th -- the pixels are grouped into
+    *bins* quantiles of it and the line goes through the group means instead,
+    where the noise of *th* averages out without selecting on it. Returns
+    ``(offset, (map intercept, slope), (soil intercept, slope))``.
+    """
+    th, k = np.asarray(th, float), np.asarray(k, float)
+    w = np.ones_like(th) if weights is None else np.asarray(weights, float)
+    ok = np.isfinite(th) & np.isfinite(k)
+    if rank is not None:
+        r = np.asarray(rank, float)
+        ok &= np.isfinite(r)
+        edges = np.quantile(r[ok], np.linspace(0.0, 1.0, bins + 1))
+        group = np.clip(np.searchsorted(edges, r[ok], side="right") - 1, 0, bins - 1)
+        ww = np.bincount(group, w[ok], bins)
+        keep = ww > 0
+        x = np.bincount(group, w[ok] * th[ok], bins)[keep] / ww[keep]
+        y = np.bincount(group, w[ok] * k[ok], bins)[keep] / ww[keep]
+        ww = ww[keep]
+    else:
+        x, y, ww = th[ok], k[ok], w[ok]
+    use = x < th_max
+    slope, intercept = np.polyfit(x[use], y[use], 1, w=np.sqrt(ww[use]))
+    s_slope, s_intercept = np.polyfit(soils[:, 0], soils[:, 1], 1)
+    return (float(intercept - s_intercept), (float(intercept), float(slope)),
+            (float(s_intercept), float(s_slope)))
+
+
 def contrast(mean, var, n, rate, high=0.05, low=0.5, min_records=30):
     """Mean spectrum of the brightest pixels minus that of the faintest.
 
@@ -484,6 +529,7 @@ __all__ = [
     "MOON_RADIUS_KM",
     "NIST_MU",
     "POTASSIUM",
+    "SOIL_TH_K",
     "THORIUM",
     "TH_PER_U",
     "TH_REGION",
@@ -499,6 +545,7 @@ __all__ = [
     "fit_region",
     "fit_shape",
     "group_mean",
+    "instrumental_k",
     "line_abundances",
     "mass_attenuation",
     "oxide_composition",

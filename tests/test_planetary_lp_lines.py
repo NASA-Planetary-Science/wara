@@ -119,3 +119,24 @@ def test_fit_region_parts_add_up_and_name_the_ppm():
     assert sum(parts.values()) == pytest.approx(y[sel], rel=1e-4)
     assert coef["K"] == pytest.approx(1500.0, rel=1e-4)
     assert coef["Th"] == pytest.approx(3.0, rel=1e-3)
+
+
+def test_instrumental_k_is_the_intercept_above_the_soils():
+    th = np.linspace(0.1, 3.9, 50)
+    soil_b, soil_a = np.polyfit(L.SOIL_TH_K[:, 0], L.SOIL_TH_K[:, 1], 1)
+    offset, (a, b), (sa, sb) = L.instrumental_k(th, soil_a + 200.0 + soil_b * th)
+    assert a == pytest.approx(soil_a + 200.0)
+    assert offset == pytest.approx(200.0)
+    assert b == pytest.approx(sb) and sa == pytest.approx(soil_a)
+    # pixels at or above th_max are left out of the line
+    off2, *_ = L.instrumental_k(np.r_[th, 10.0], np.r_[soil_a + 200.0 + soil_b * th, 0.0])
+    assert off2 == pytest.approx(200.0)
+    # with noise on th, binning on an independent rank undoes the dilution
+    rng = np.random.default_rng(1)
+    true = rng.uniform(0.0, 4.0, 20000)
+    k = soil_a + 200.0 + soil_b * true
+    noisy = true + rng.normal(0.0, 0.8, true.size)
+    diluted, *_ = L.instrumental_k(noisy, k, th_max=99)
+    binned, *_ = L.instrumental_k(noisy, k, rank=true + rng.normal(0.0, 0.3, true.size), th_max=99)
+    assert diluted > 300.0
+    assert binned == pytest.approx(200.0, abs=15.0)

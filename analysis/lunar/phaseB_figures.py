@@ -18,6 +18,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 import numpy as np
 
 from wara.planetary import lp_lines as L
@@ -72,12 +73,18 @@ def data():
     lon = (0.5 * (pb[:, 2] + pb[:, 3]) + 180.0) % 360.0 - 180.0
     idx = tab.assign(0.5 * (pb[:, 0] + pb[:, 1]), lon)
     pret = {}
-    for el in ("Th", "K"):
+    for el in ("Th", "K", "FeO", "TiO2"):
         v = np.full(len(bounds), np.nan)
         v[idx[idx >= 0]] = np.asarray(a[el], float)[idx >= 0]
-        pret[el] = tab.as_map(v, f"{el} (Prettyman et al. 2006)", "ppm",
+        pret[el] = tab.as_map(v, f"{el} (Prettyman et al. 2006)",
+                              "ppm" if el in ("Th", "K") else "wt fraction",
                               source="LP Level 5, 2 deg")
-    _cache.update(e=e, res=res, red=red, diff=diff, dvar=dvar, tab=tab,
+    # The instrument's own 40K, measured against the soils' K-Th line and
+    # taken off every K the figures show (notes, phase B item 9).
+    k_inst, k_map, k_soil = L.instrumental_k(res.th, res.k, red.n, rank=pret["Th"].values)
+    res_raw = res
+    res = replace(res, k=res.k - k_inst)
+    _cache.update(e=e, res=res, res_raw=res_raw, k_inst=(k_inst, k_map, k_soil), red=red, diff=diff, dvar=dvar, tab=tab,
                   lawrence=lawrence, pret=pret,
                   kspecial=read_special("potassium2d"),
                   kaguya={el: read_kaguya(f"nuclide_{el}") for el in ("Th", "K")})
@@ -519,10 +526,159 @@ def fullspectra():
     save(fig, "B13_full_spectra")
 
 
+# --- phase B checks: the iron background and the instrument's K ----------------
+
+#: FeO classes (wt fraction) inside which the map scales are compared.
+FEO_CLASSES = ((0.0, 0.08, "highland, FeO < 8 %"), (0.08, 0.14, "8-14 %"),
+               (0.14, 0.30, "mare, FeO > 14 %"))
+
+
+def lat_of(d):
+    b = np.asarray(d["lawrence"].bounds, float)
+    return 0.5 * (b[:, 0] + b[:, 1])
+
+
+def signatures():
+    """Per-channel regression of the pixel spectra on Th, K (ours), FeO,
+    TiO2 (Prettyman) and latitude: what each adds to the spectrum."""
+    d = data()
+    if "sig" in d:
+        return d["sig"]
+    red, res, P = d["red"], d["res_raw"], d["pret"]
+    lat = lat_of(d) / 90.0
+    cols = {"Th": res.th, "K": res.k, "FeO": P["FeO"].values, "TiO2": P["TiO2"].values,
+            "lat": lat, "lat2": lat ** 2}
+    ok = (red.n >= 30) & np.all([np.isfinite(v) for v in cols.values()], axis=0)
+    x = np.column_stack([np.ones(ok.sum())] + [v[ok] for v in cols.values()])
+    sw = np.sqrt(red.n[ok].astype(float))
+    coef = np.linalg.lstsq(x * sw[:, None], red.mean[ok] * sw[:, None], rcond=None)[0]
+    d["sig"] = {"names": list(cols), "coef": dict(zip(cols, coef[1:])), "cols": cols, "ok": ok}
+    return d["sig"]
+
+
+def geo_slope(x, y):
+    """Geometric mean of the two least-squares slopes of y on x: symmetric in
+    which map carries the noise."""
+    return float(np.sqrt(np.polyfit(x, y, 1)[0] / np.polyfit(y, x, 1)[0]))
+
+
+def ironbackground():
+    """B14: the background under the Th line follows iron, not thorium."""
+    d, sig = data(), signatures()
+    e, red, res, P = d["e"], d["red"], d["res_raw"], d["pret"]
+    m = model()
+    fig = plt.figure(figsize=(13, 8.5))
+    gs = fig.add_gridspec(2, 3, height_ratios=[1.15, 1], hspace=0.38, wspace=0.3)
+    ax = fig.add_subplot(gs[0, :])
+    s = (e >= 0.45) & (e <= 9.0)
+    ax.plot(e[s], 0.1 * sig["coef"]["FeO"][s], c="C1", lw=1.1, label="+10 wt % FeO (Prettyman's FeO)")
+    ax.plot(e[s], sig["coef"]["Th"][s], c="C3", lw=1.1, label="+1 ppm Th (ours), FeO and TiO$_2$ held fixed")
+    if m is not None:
+        thu = on_channels(m, "Th", e) + on_channels(m, "U", e) / L.TH_PER_U
+        ax.plot(e[s], thu[s], c="k", lw=0.8, ls="--", label="MCNP: +1 ppm Th with U = Th / 3.7")
+    for lab, en in (("Fe", 0.847), ("Fe", 1.238), ("Ti", 1.381), ("K", 1.461), ("Th", 2.614),
+                    ("O", 6.129), ("Ti", 6.760), ("Fe", 7.631)):
+        ax.axvline(en, c="0.85", lw=0.6, zorder=0)
+        ax.text(en, 0.97, f" {lab} {en:g}", transform=ax.get_xaxis_transform(), fontsize=7,
+                va="top", rotation=90)
+    ax.axhline(0, c="0.5", lw=0.6)
+    ax.set(yscale="symlog", xlabel="energy (MeV)", ylabel="counts / 32 s / channel added",
+           title="What each quantity adds to a pixel's spectrum: one least-squares fit per channel "
+                 f"over {sig['ok'].sum()} pixels (Th, K, FeO, TiO$_2$, latitude)")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.legend(fontsize=8, loc="lower left")
+    ax.grid(alpha=0.3)
+
+    ok = sig["ok"]
+    hi = (e >= 2.85) & (e <= 3.4)
+    b = red.mean[:, hi].mean(1)
+    for k, (xv, cv, xl, cl) in enumerate(((res.th, P["FeO"].values, "Th, ours (ppm)", "FeO (wt fraction)"),
+                                          (P["FeO"].values, res.th, "FeO, Prettyman (wt fraction)",
+                                           "Th (ppm)"))):
+        ax2 = fig.add_subplot(gs[1, k])
+        sc = ax2.scatter(xv[ok], b[ok], c=cv[ok], s=2, cmap="viridis", rasterized=True,
+                         vmax=np.nanpercentile(cv[ok], 99))
+        fig.colorbar(sc, ax=ax2, label=cl, pad=0.01)
+        r = np.corrcoef(xv[ok], b[ok])[0, 1]
+        ax2.set(xlabel=xl, ylabel="mean 2.85-3.4 MeV (counts/32 s/ch)",
+                title=f"Above the Th line, no radioactivity: r = {r:.2f}")
+        ax2.grid(alpha=0.3)
+
+    ax3 = fig.add_subplot(gs[1, 2])
+    lab = [c[2] for c in FEO_CLASSES] + ["whole Moon"]
+    x0 = np.arange(len(lab))
+    feo = P["FeO"].values
+    for j, (name, ref) in enumerate((("Lawrence 2000", d["lawrence"].values), ("Prettyman 2006", P["Th"].values))):
+        vals = []
+        for lo, hi_, _ in [*FEO_CLASSES, (0.0, 1.0, "")]:
+            s2 = ok & np.isfinite(ref) & (feo >= lo) & (feo < hi_)
+            vals.append(geo_slope(ref[s2], res.th[s2]))
+        ax3.bar(x0 + (j - 0.5) * 0.38, vals, 0.38, label=name, color=("C2", "C0")[j])
+        for xx, v in zip(x0 + (j - 0.5) * 0.38, vals):
+            ax3.text(xx, v + 0.01, f"{v:.2f}", ha="center", fontsize=7)
+    ax3.set_xticks(x0, lab, fontsize=7, rotation=15)
+    ax3.set(ylim=(0.6, 1.0), ylabel="Th scale, ours / theirs (geometric-mean slope)",
+            title="Inside an FeO class and across classes")
+    ax3.legend(fontsize=7, loc="upper left")
+    ax3.grid(alpha=0.3, axis="y")
+    save(fig, "B14_iron_background")
+
+
+def instrumentk():
+    """B15: the instrument's own K, from the K-Th line against the soils."""
+    d = data()
+    res, red = d["res_raw"], d["red"]
+    k_inst, (ma, mb), (sa, sb) = d["k_inst"]
+    ok = (red.n >= 30) & np.isfinite(res.th) & np.isfinite(res.k)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
+    ax = axes[0]
+    ax.hexbin(res.th[ok], res.k[ok], gridsize=70, bins="log", cmap="Greys", mincnt=1,
+              extent=(-1, 12, -500, 5500))
+    x = np.linspace(-0.5, 12, 10)
+    ax.plot(x, ma + mb * x, c="C3", lw=1.3,
+            label=f"our map, Th < 4, grouped: K = {ma:.0f} + {mb:.0f} Th")
+    ax.plot(x, sa + sb * x, c="C0", lw=1.3, label=f"soils + FLM: K = {sa:.0f} + {sb:.0f} Th")
+    for (th, k), name in zip(L.SOIL_TH_K, ("A11", "A12", "A14", "A16", "FLM")):
+        ax.plot(th, k, "o", c="C0", ms=5)
+        ax.annotate(name, (th, k), xytext=(4, -10), textcoords="offset points", fontsize=8, color="C0")
+    ax.set(xlim=(-1, 12), ylim=(-500, 5500), xlabel="Th, ours (ppm)", ylabel="K, ours before correction (ppm)",
+           title=f"Same slope, intercept higher by {k_inst:.0f} ppm: the instrument's 40K")
+    ax.legend(fontsize=8, loc="upper left")
+    ax.grid(alpha=0.3)
+    ax = axes[1]
+    rank = d["pret"]["Th"].values
+    sel = ok & np.isfinite(rank)
+    edges = np.quantile(rank[sel], np.linspace(0, 1, 41))
+    i = np.clip(np.digitize(rank[sel], edges) - 1, 0, 39)
+    th_s, k_s = res.th[sel], res.k[sel]
+    mid = np.array([th_s[i == j].mean() for j in range(40)])
+    mean = np.array([k_s[i == j].mean() for j in range(40)])
+    err = np.array([k_s[i == j].std() / np.sqrt((i == j).sum()) for j in range(40)])
+    use = mid < 4
+    ax.errorbar(mid[use], (mean - (sa + sb * mid))[use], err[use], fmt="o", c="C3", ms=4,
+                label="our K minus the soils' line, in 40 groups by Prettyman's Th")
+    th_n, k_n = res.th[ok & (res.th < 4)], res.k[ok & (res.th < 4)]
+    eb = np.arange(-0.5, 4.01, 0.25)
+    jb = np.digitize(th_n, eb) - 1
+    xb = 0.5 * (eb[1:] + eb[:-1])
+    yb = np.array([k_n[jb == j].mean() if np.any(jb == j) else np.nan for j in range(len(xb))])
+    ax.plot(xb, yb - (sa + sb * xb), "x", c="0.5", ms=5,
+            label="the same, grouped by our own (noisy) Th: biased")
+    ax.axhline(k_inst, c="C3", lw=0.8, ls="--", label=f"offset applied: {k_inst:.0f} ppm")
+    ax.axhline(0, c="0.5", lw=0.6)
+    ax.set(xlabel="Th, ours (ppm)", ylabel="K excess (ppm)",
+           title="No trend with Th: an additive constant (groups scatter by ~60 ppm)")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    save(fig, "B15_instrumental_k")
+
+
 FIGS = {"response": response, "contrast": contrast, "regionscan": regionscan,
         "maps": maps, "scatter": scatter, "sites": sites, "globe": globe,
         "orbitflux": orbitflux, "modelspectra": modelspectra,
-        "datamodel": datamodel, "fullspectra": fullspectra}
+        "datamodel": datamodel, "fullspectra": fullspectra,
+        "ironbackground": ironbackground, "instrumentk": instrumentk}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or FIGS:
