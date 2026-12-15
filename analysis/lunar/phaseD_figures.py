@@ -210,10 +210,22 @@ GD_PER_SM = 1.25
 
 
 def library():
+    """The emulator library. Entries written before mcstudio's BoronPlastic
+    applied its 0.4-5.4 us capture gate (no ``fast_gate`` in the npz) get it
+    here: a constant factor, 0.75, on the fast rate."""
     if "lib" not in _cache:
+        from mcstudio.planetary import BoronPlastic
+
         from wara.planetary.datadir import data_root
         from wara.planetary.lp_emulator import load_library
-        _cache["lib"] = load_library(data_root("mcnp/phaseD/emulator"))
+        entries, params, outputs = load_library(data_root("mcnp/phaseD/emulator"))
+        gate = BoronPlastic("fast").gate_efficiency
+        old = []
+        for e in entries:
+            with np.load(e["path"]) as z:
+                old.append("fast_gate" not in z.files)
+        outputs["fast"] = np.where(old, outputs["fast"] * gate, outputs["fast"])
+        _cache["lib"] = entries, params, outputs
     return _cache["lib"]
 
 

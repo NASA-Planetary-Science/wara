@@ -1614,9 +1614,9 @@ are `analysis/lunar/phaseD_emulator_runs.py`.
 **D06–D07: the neutron inversions.**
 - **Calibration.** One scale per band, on reference pixels at |lat| < 50° with Sm = 2.7
   Th and H = 50 ppm; the thermal band on Th < 1.5 ppm pixels only. Model over measured:
-  **thermal 0.996, epithermal 1.046**, fast 2.04. MCNP with the LP-NS model predicts
-  the absolute thermal and epithermal rates to 5 %. The fast detector's factor of 2 is
-  the known open item of phase C.
+  **thermal 0.996, epithermal 1.046**, fast 1.53. MCNP with the LP-NS model predicts
+  the absolute thermal and epithermal rates to 5 %. The fast detector's factor is
+  1.53 with the capture gate. It was 2.04 before the revisit below.
 - **The inversion.** `invert_neutrons` solves the two rates for Sm and H by Newton's
   method. Two lessons from the first run:
   - **A backtracking line search.** A clipped Newton step left 2,599 pixels in a
@@ -1664,7 +1664,7 @@ LP-NS sees a near-surface sample of a field made about a metre down.
 **Phase D closes here.** Carried forward:
 - the thermal rate and capture yields, emulated to 3.5–5 % (the plan's 2 % is met by
   the inelastic lines, the continua and the fast and epithermal rates);
-- the fast detector's factor of 2;
+- the fast detector's factor (1.53 after the revisit's capture gate);
 - the polar H temperature sensitivity, which the library must settle (−10 ppm now);
 - Sm's zero, which is assumed (Sm = 2.7 Th on the calibration pixels).
 
@@ -1895,7 +1895,16 @@ bins (`phaseE_capture_lines.py`, per 100 captures):
 numbers.)
 - Mg-24's `.80c` has no discrete capture lines at all. `12000.62c` has 3.917, 2.828,
   0.585 and 1.809 MeV.
-- Fe, Ti, Si and Al capture match ENSDF's strongest lines in `.80c`.
+- **The rest of the basis checks out.** Every other tag was audited by listing its
+  strongest unscattered lines; each significant producer's lines are where the
+  evaluations put them:
+  - capture: Al 7.72, Fe 7.63/7.65, Ti 1.38/6.56/6.76, Si 3.54/4.93, Cr 8.88,
+    Na 0.47/6.39, H 2.22 MeV;
+  - inelastic: Al 1.01/2.21, Ca 3.74/3.90, Mg 1.37, Si 1.78, Fe 0.847, Ti 0.98,
+    O 6.13 MeV.
+
+  Gd and Sm capture are mostly continuum, as their real cascades are. Ca and Mg
+  capture are the only defects.
 - So the modern Ca evaluation turns Ca's capture into photons at **2.58–2.61 MeV,
   under Th's photopeak**, and Ca's 6.42 and 4.42 MeV primaries are missing. Ca capture
   is strongest where Σₐ is low (feldspathic highland): a Th-like line in the model,
@@ -1938,6 +1947,40 @@ numbers.)
     emulator library rebuilt on it.
   - `main` stays on `.80c` until then, so every map in this entry comes from one
     consistent chain.
+
+**Revisit: phase A's line shifts.** Phase A had K, Th and Fe reading 15–40 keV low on
+the mission sum, and phase B blamed the continuum's pull. The final fit settles it.
+The Moon-wide mean residual, fitted as an energy offset, a gain change and a width
+change of the whole model, asks for an offset under 2 keV and a gain under 0.06 %, in
+both the 0.75–3 and the 3–8.9 MeV halves. The energy scale is right. The phase A
+shifts were the continuum.
+
+**Revisit: phase D's fast-neutron factor.** Model over measured was 2.04. Feldman et
+al. (2004, §3.2.2 and §4.3) describe what the electronics accept:
+- a prompt recoil pulse under 2.55 MeVee (neutrons below ~7.4 MeV, with their light
+  law Eee = 0.0814·E^1.72);
+- then the ¹⁰B capture's 93 keVee pulse, **only 0.4–5.4 µs later**.
+
+The capture time is exponential, τ = 1/(N_¹⁰B·σ₀v₀) = 2.09 µs from BC-454's 5 %
+natural boron; Feldman measured 2.2 µs. So the gate keeps e^(−0.4/τ) − e^(−5.4/τ) =
+**0.75** of the captures. mcstudio's `BoronPlastic` counted every capture, and its
+docstring claimed the timing cut was in the energy window, which a timing cut cannot
+be.
+- **Fixed in the library.** `BoronPlastic.gate`, `capture_time` and `gate_efficiency`,
+  applied by `read_detector` (mcstudio test
+  `test_the_fast_counter_keeps_only_captures_inside_its_gate`). Phase D's stored library
+  predates it, and `phaseD_figures.library()` applies the same factor to it.
+- **Model over measured is now 1.53.** Thermal and epithermal are unchanged, and so
+  are the inversions: a constant factor lives in the band's scale.
+- **What is left is the recoil-light threshold.** A side-on beam on the model plastic
+  gives an area × efficiency of 38 cm² at 1 MeV, 25 at 2 and 14 at 4 (×0.75 for the
+  gate). Feldman's calibration, 156 cm² × 0.082·E⁻⁰·⁹⁹, borrowed from Byrd & Urban's
+  10 × 10 cm scintillator and called "cursory", gives 12.8, 6.4 and 3.2. Both fall with
+  energy, ours more slowly.
+- A capture count cannot model the first pulse's light: a neutron shares its energy
+  over several recoils, each under the CFD threshold at low energy. That needs
+  recoil-by-recoil light (MCNP's PTRAC on the plastic, or a pulse-height tally on
+  proton recoils). It is plan 1.2's, with the BGO.
 
 **Not done.** The plan asks for full covariance: per-pixel 1σ is out, the correlations
 are not written yet. Also not done: validation against the returned soils' majors, the

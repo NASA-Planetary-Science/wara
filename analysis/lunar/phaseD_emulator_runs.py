@@ -81,7 +81,9 @@ def run_one(index, ground, settings):
         rates[det.name], errors[det.name] = response.rate, response.error
     comp = ground.top
     labels = list(tagged)
-    np.savez(target, symbols=np.array([s for s, _ in comp.weights]),
+    # fast_gate: read_detector applies BoronPlastic's capture gate (mcstudio
+    # since 2026-12-14); phaseD_figures.library() gates older entries itself.
+    np.savez(target, fast_gate=True, symbols=np.array([s for s, _ in comp.weights]),
              weights=np.array([w for _, w in comp.weights]), density=comp.density,
              temperature=ground.temperature, name=comp.name,
              tag_labels=np.array(labels), tagged=np.array([tagged[k].current for k in labels]),
