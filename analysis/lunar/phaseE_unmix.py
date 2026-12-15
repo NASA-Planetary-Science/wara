@@ -85,7 +85,8 @@ def components(energy, period="high", broaden=None, basis=None):
     reference composition's weights and yields. *broaden* = (sigma0, power)
     widens them with :func:`extra_broadening`; *basis* names another
     100-km basis file, relative to phase C's folder (the archived
-    ``../basis-80c/basis-lat.npz`` was built with ENDF/B-VIII Ca and Mg)."""
+    ``../basis-80c/basis-lat.npz`` was built with ENDF/B-VIII Ca and Mg,
+    ``../basis-camg62/basis-lat.npz`` with ENDF/B-VI Ca and Mg)."""
     import phaseC_figures as C
     from mcstudio.lunar_prospector import map_composition
 
@@ -397,12 +398,8 @@ VARIANTS = {
                           "ree_scale": 2.0},
     "Ca and Mg from ENDF-B-VIII": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                    "basis": "../basis-80c/basis-lat.npz"},
-    "Ca from ENDF-B-VI, Mg from ENDF-B-VIII": {"n_bkg": 4, "parametric": True,
-                                               "start": "uniform",
-                                               "basis": "basis-lat-ca62.npz"},
-    "Ca from ENDF-B-VI, Mg from ENDF-B-VIII, lines wider": {
-        "n_bkg": 4, "parametric": True, "start": "uniform", "basis": "basis-lat-ca62.npz",
-        "broaden": (0.040, 1.0)},
+    "Mg from ENDF-B-VI too": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                              "basis": "../basis-camg62/basis-lat.npz"},
     "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
@@ -441,7 +438,7 @@ def anchored(out, q):
 #: Variants saved whole, residuals included, for phaseE_figures.py's E06.
 FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
         "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VIII",
-        "Ca from ENDF-B-VI, Mg from ENDF-B-VIII")
+        "Mg from ENDF-B-VI too")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 

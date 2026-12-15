@@ -2177,5 +2177,79 @@ kept. Adopting it means:
 - phase D's library rebuilt (~4 h), since ⟨A⟩'s improvement may have come from Ca or
   from Mg.
 
-`main` stays on the rebuilt Ca + Mg `.62c` chain until then.
+`main` stayed on the rebuilt Ca + Mg `.62c` chain until then. The maintainer adopted
+the hybrid the same day (next entry).
+
+### 2026-12-15 — The chain rebuilt with Ca alone from ENDF/B-VI
+
+**The change.** mcstudio `31069a6`: `CAPTURE_PHOTON_TABLES = {20: "20000.62c"}`. Mg
+goes back to `.80c` by isotope, and the docstring records why. Rebuilt as before:
+- phase C's basis and its refolds;
+- phase D's 36-composition library (4 h);
+- all phase E variants.
+
+The Ca + Mg `.62c` chain is archived (`basis-camg62`, `emulator-camg62`,
+`unmixed-camg62`), and its basis is the variant "Mg from ENDF-B-VI too". The hybrid's
+one-off script is gone: mcstudio now writes that basis itself.
+
+**Phase D, three chains** (r and median difference against the same references):
+
+| | all `.80c` | Ca + Mg `.62c` | **Ca `.62c` (now)** |
+|---|---|---|---|
+| scales: thermal, epithermal, fast | 0.996, 1.046, 1.531 | 0.986, 1.040, 1.547 | 0.993, 1.046, 1.539 |
+| Sm vs Elphic | 0.570, +2.07 | 0.574, +1.95 | 0.577, +1.99 |
+| H vs Feldman | 0.464, +1.94 | 0.480, −2.59 | **0.504, −0.55** |
+| ⟨A⟩ vs Level 5 | 0.894, +0.22 | **0.960, +0.04** | 0.890, +0.21 |
+| H medians by latitude (Feldman 56/55/60/95) | 51/40/40/72 | 50/39/35/69 | 50/39/38/72 |
+
+- **⟨A⟩'s improvement came from Mg's ENDF/B-VI neutron data,** not from Ca's. The two
+  Mg evaluations differ in fast-neutron scattering as well as in photons, and the fast
+  leakage follows the scattering. Which is right is open. It is the same kind of
+  question as the photon lines, with a different observable.
+- Leave-one-out still flips on noise: Si capture is now 5.08 %, just over the cut; Ti
+  capture is 4.93 %.
+
+**Phase E (`main`), three chains:**
+
+| | all `.80c` | Ca + Mg `.62c` | **Ca `.62c` (now)** |
+|---|---|---|---|
+| χ²/dof, s | 1.0795, 0.995 | 1.0755, 0.998 | 1.0792, 0.985 |
+| raw Th / K at the anchor | −1.26 / −271 | −0.96 / −139 | **−0.92 / −154** |
+| α at Th 1–3 / 3–6 / > 6 ppm | 0.62 / 0.70 / 0.76 | 0.68 / 0.72 / 0.77 | 0.68 / 0.71 / 0.76 |
+| FeO slope, r, offset | 0.76, 0.79, +2.3 | 0.65, 0.75, +2.0 | **0.88, 0.78, +3.1** |
+| TiO₂ | 1.16, 0.71, −0.1 | 1.07, 0.73, −0.8 | 1.53, 0.64, +0.6 |
+| MgO (1σ) | 1.13, 0.70 (2.4) | 1.68, 0.64 (3.3) | **1.15, 0.69 (2.3)** |
+| Al₂O₃ r | 0.33 | 0.25 | **0.46** |
+| CaO slope, offset | 1.48, +2.5 | 1.36, +0.3 | 1.35, +0.5 |
+| SiO₂ slope, offset | 1.23, +2.3 | 1.33, +3.3 | **1.10, +1.8** |
+| K, Th slopes | 0.89, 1.01 | 0.91, 1.01 | 0.93, 1.02 |
+| Th, K vs Kaguya | 1.43, 1.41 | 1.47, 1.45 | 1.50, 1.48 |
+| farside highland TiO₂, MgO, CaO, FeO | 0.2, 5.6, 22.7, 6.1 | −0.7, 7.1, 20.8, 6.0 | 0.5, 6.5, 21.2, 6.6 |
+| lunar share 0.75–2.5 / 5–8 MeV | 36 / 60 % | 38 / 62 % | 38 / 61 % |
+| pole − equator against Level 5: FeO, SiO₂ | +1.8, −0.3 | +1.7, +0.1 | +1.6, −0.6 |
+
+Landing sites, anchored Th (soil / ours / Level 5): Apollo 11 1.94 / 1.72 / 1.49;
+Apollo 12 5.8 / 6.60 / 7.80; Apollo 14 12.7 / 9.86 / 10.74; Apollo 16 2.2 / 1.99 /
+2.45.
+
+**What it means.**
+- **The Ca fix is a zero fix.**
+  - χ² barely moves (1.0795 → 1.0792). The χ² gain of the Ca + Mg chain came from
+    Mg's histogrammed 1.37 MeV box, in the band where the model is short (previous
+    entry).
+  - What the Ca fix does is move Th's free zero by +0.34 ppm and CaO's offset from
+    +2.5 to +0.5 wt%. Those are the two places a false 2.61 MeV line and missing 6.42
+    and 4.42 MeV lines should show.
+- **FeO, MgO, SiO₂ and Al₂O₃ are the best of the three chains,** TiO₂ the worst
+  (1.53, r 0.64). TiO₂ and FeO share the 6–8 MeV capture region with Ca's restored
+  6.42 MeV line. More TiO₂ contrast is the likely place that trade lands; not yet
+  tested.
+- **Th is untouched** by any of the three: 1.01–1.02× Level 5, with the photopeak
+  asking for 0.68–0.76 of it. The two Th scales remain the open item, with the
+  low-energy excess that follows Σₐ.
+- **Carried forward:** `main` is this chain. The open items are:
+  - Th's two scales;
+  - Mg's neutron scattering (⟨A⟩);
+  - TiO₂;
+  - a leave-one-out rule that does not flip on noise.
 

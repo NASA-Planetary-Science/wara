@@ -52,6 +52,13 @@ Mg's `.62c` is missing lines that exist (0.585, 2.754, much of 1.809 MeV). A bas
 with Ca from ENDF/B-VI and Mg from ENDF/B-VIII restores MgO. Notes: "Ca's and Mg's
 fast-neutron lines, table by table".
 
+So mcstudio now swaps Ca alone, and the chain was rebuilt a third time. The Ca fix
+turned out to be a fix of *zeros*: χ² hardly changed, but Th's highland zero moved
++0.34 ppm and CaO's offset fell from 2.5 to 0.5 wt%. ⟨A⟩'s earlier improvement went
+away with Mg's ENDF/B-VI table, so it had come from Mg's neutron scattering. One table
+swap changed three things at once: capture photons, inelastic photons and neutron
+transport.
+
 ## Numbers to carry
 
 | Number | Value | From |
