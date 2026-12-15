@@ -1873,6 +1873,72 @@ the same MCNP sensitivity, so the difference had to be found in the spectrum.
   evaluated capture-gamma data (EGAF/CapGam). Also an emulator library with ~10⁶
   histories, so that Gd, Sm and H capture yields need no proxy.
 
+**Revisit: the Ca and Mg capture photons are wrong in ENDF/B-VII and VIII.** The Σₐ
+correlation pointed at the capture spectra, so each capture tag's unscattered lines
+were listed. Ca's were 1.94, 2.00, 2.58 and 2.61 MeV, with nothing above 3 MeV.
+ENSDF's evaluated thermal-capture data for ⁴⁰Ca(n,γ) (Nuclear Data Sheets, via the
+NNDC) disagree. A bare MCNP test settles which tables are at fault: thermal neutrons
+at the centre of a 20 cm sphere of the element, photon current out of it in 10 keV
+bins (`phaseE_capture_lines.py`, per 100 captures):
+
+| Line (MeV) | ENSDF | `20040.80c` (also `.70c`, `.71c`) | `20000.62c` (ENDF/B-VI) |
+|---|---|---|---|
+| 1.943 | 88.5 | 20.6 | 27.1 |
+| 2.002 + 2.010 | 30.4 | 26.6 | 18.8 |
+| 2.576 + 2.607 | ≤ 1.6 | 9.2 | 0.6 |
+| 3.610 | 6.0 | 0 | 3.1 |
+| 4.419 | 17.1 | 0 | 9.0 |
+| 5.900 | 7.0 | 0 | 3.5 |
+| 6.421 | 43.5 | 0 | 19.8 |
+
+(The sphere attenuates every line, the low ones most. Compare patterns, not absolute
+numbers.)
+- Mg-24's `.80c` has no discrete capture lines at all. `12000.62c` has 3.917, 2.828,
+  0.585 and 1.809 MeV.
+- Fe, Ti, Si and Al capture match ENSDF's strongest lines in `.80c`.
+- So the modern Ca evaluation turns Ca's capture into photons at **2.58–2.61 MeV,
+  under Th's photopeak**, and Ca's 6.42 and 4.42 MeV primaries are missing. Ca capture
+  is strongest where Σₐ is low (feldspathic highland): a Th-like line in the model,
+  in the terrain that sets Th's zero and contrast.
+- **In phase C's basis**, at the highland reference, the `.80c` Ca capture lines put
+  1.38 counts in Lawrence's 2.5–2.7 MeV Th window, against 5.36 from Th itself. That is
+  a false Th signal a quarter the size of the real one, following Ca capture, and it
+  was in every fit so far.
+- **The test.** `phaseE_capture_fix.py` reruns phase C's tagged cascade with Ca and Mg
+  swapped to `20000.62c` and `12000.62c`; the deck is otherwise identical. It folds
+  `basis-lat-endf6.npz`, and phase E is refitted on it (variant "Ca and Mg from
+  ENDF-B-VI").
+
+- **The result.** With the measured Ca and Mg lines, Ca capture's counts above 4 MeV
+  rise from 1.6 to 10.0 per 32 s, and its counts in the Th window fall from 1.38 to
+  0.84 (what is left is the 4.4 and 6.4 MeV lines' Compton continuum). The refit:
+
+  | | `main` (`.80c`) | Ca, Mg from ENDF/B-VI |
+  |---|---|---|
+  | χ²/dof | 1.0795 | 1.0759 |
+  | s | 0.995 | 0.988 |
+  | α at Th 1–3 / 3–6 / > 6 ppm | 0.62 / 0.70 / 0.76 | 0.73 / 0.73 / 0.77 |
+  | Th contrast against Level 5 (bin means) | 1.00 | 0.99 |
+  | raw Th, farside highland | −1.25 ppm | −0.76 ppm |
+  | MgO slope, r | 1.13, 0.70 | 1.69, 0.65 |
+  | TiO₂, farside highland | 0.3 wt% | −1.0 wt% |
+
+  - The measured lines fit the data better.
+  - The false 2.61 MeV Ca line had taken 0.5 ppm of the highland's Th. That is the size
+    of the zero offset phase B found against Lawrence's minimum-pixel assumption.
+  - **They do not resolve the two Th scales.** α at high Th is unchanged (0.77), and
+    so is the full fit's contrast.
+  - MgO and TiO₂ move, because Mg now has capture lines to compete for. The fit's
+    other assumptions were tuned on the old basis, so these two are not yet results.
+- **What follows.**
+  - Every mcstudio planetary deck that uses Ca or Mg from `.80c` gets their capture
+    photons wrong. Phases B–D did.
+  - The fix belongs in mcstudio's material tables (a maintainer's decision: it mixes
+    library generations, Ca and Mg only), followed by phase C's basis and phase D's
+    emulator library rebuilt on it.
+  - `main` stays on `.80c` until then, so every map in this entry comes from one
+    consistent chain.
+
 **Not done.** The plan asks for full covariance: per-pixel 1σ is out, the correlations
 are not written yet. Also not done: validation against the returned soils' majors, the
 half-degree deconvolution (1.7, phase F), and the source of the low-energy excess

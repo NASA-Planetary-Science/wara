@@ -284,7 +284,8 @@ def th_contribution(name):
     z = np.load(ROOT / "pixel_spectra.npz")
     e = z["energy"]
     sel = (e >= U.FIT[0]) & (e < U.FIT[1])
-    comp, _, _ = U.components(e, "high", U.VARIANTS[name].get("broaden"))
+    v = U.VARIANTS[name]
+    comp, _, _ = U.components(e, "high", v.get("broaden"), v.get("basis"))
     col = U.at_latitude(comp["Th decay"][:, sel], out["lat"])
     th_u = U.VARIANTS[name].get("th_u", U.TH_U)
     if th_u:

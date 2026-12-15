@@ -78,17 +78,18 @@ def extra_broadening(energy, sigma0, power):
     return k / k.sum(0, keepdims=True)
 
 
-def components(energy, period="high", broaden=None):
+def components(energy, period="high", broaden=None, basis=None):
     """The phase C bases on the data's channels, per unit:
     ``{tag: (latitudes, channels)}`` per unit leaking current above
     YIELD_EMIN for the element tags and continua, per ppm for decay, plus the
     reference composition's weights and yields. *broaden* = (sigma0, power)
-    widens them with :func:`extra_broadening`."""
+    widens them with :func:`extra_broadening`; *basis* names another
+    100-km basis file (phaseE_capture_fix.py's)."""
     import phaseC_figures as C
     from mcstudio.lunar_prospector import map_composition
 
     from wara.planetary.lp_emulator import YIELD_EMIN
-    z = C.basis("basis-lat.npz" if period == "high" else "basis-low.npz")
+    z = C.basis(basis or ("basis-lat.npz" if period == "high" else "basis-low.npz"))
     edges = z["channel_edges"]
     width = float(np.median(np.diff(energy)))
     ref = dict(map_composition(REFERENCE).weights)
@@ -240,7 +241,7 @@ def background(res, var, m):
 
 def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
           parametric=False, period="high", latitude_terms=False, fit_range=FIT,
-          th_u=TH_U, fast_tie=False, broaden=None, ree_scale=1.0):
+          th_u=TH_U, fast_tie=False, broaden=None, ree_scale=1.0, basis=None):
     """The whole fit. Returns a dict of per-pixel results and diagnostics.
     *th_u* ties U to Th at that ratio (None fits U free). *fast_tie* lets the
     background's amplitudes follow LP-NS's fast rate too: the lunar neutrons
@@ -256,7 +257,7 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
     sel = (e >= fit_range[0]) & (e < fit_range[1])
     good = (z["n"] >= 10) & np.all(np.isfinite(z["mean"][:, sel]), 1)
     y, var, lat = z["mean"][good][:, sel], z["var"][good][:, sel], z["lat"][good]
-    comp, Y, ref = components(e, period, broaden)
+    comp, Y, ref = components(e, period, broaden, basis)
     comp = {k: v[:, sel] for k, v in comp.items()}
     t = abundance.read_abundance(2)
     l5 = {k: np.asarray(t[k], float)[good] for k in t}
@@ -393,6 +394,8 @@ VARIANTS = {
                                "broaden": (0.040, 0.0)},
     "Sm and Gd doubled": {"n_bkg": 4, "parametric": True, "start": "uniform",
                           "ree_scale": 2.0},
+    "Ca and Mg from ENDF-B-VI": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                 "basis": "basis-lat-endf6.npz"},
     "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
@@ -430,7 +433,7 @@ def anchored(out, q):
 #: What is kept of every variant; "main" keeps the spectra too.
 #: Variants saved whole, residuals included, for phaseE_figures.py's E06.
 FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
-        "lines wider everywhere", "Sm and Gd doubled")
+        "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VI")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 

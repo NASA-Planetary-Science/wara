@@ -65,3 +65,8 @@
      match at 1.0×, the high one is.
    - Or find the excess's source: model it (spacecraft capture lines, BGO line shape),
      refit, and see α go to 1. Wherever Th then lands is the answer.
+8. Ca capture is strongest where Ca is high and Σₐ is low: the feldspathic highland,
+   where the anchor sets the zero. There the fake line explains part of the 2.61 MeV
+   counts, and Th is pushed down (raw Th −1.25 ppm, against −0.76 with the right
+   lines). In KREEP terrain Ca is lower and the captures go to Fe and REE, so the fake
+   line matters less where the contrast is measured.

@@ -55,12 +55,15 @@ def altitude_weights():
     return np.bincount(near, minlength=len(ALTITUDES)) / len(a)
 
 
-def main():
+def main(parts=None, tag="", low=True):
+    """Fold *parts* (phase C's tagged leakage by default) into
+    ``basis-lat{tag}.npz`` and, with *low*, ``basis-low{tag}.npz``."""
     from mcstudio import planetary as P
 
     z = dict(np.load(C.OUT / "basis.npz"))
     edges, deposits = z["channel_edges"], z["deposits"]
-    parts, _ = C.leakage()
+    if parts is None:
+        parts, _ = C.leakage()
     lk = parts["total"]
     centres = np.sqrt(lk.energy[1:] * lk.energy[:-1])
     matrix = np.array([[P.stretched_response(C.ENERGIES, deposits[:, d], edges, e)
@@ -81,10 +84,15 @@ def main():
         return out
 
     keep = {k: v for k, v in z.items() if k not in ("folded", "nadirs", "nadir_labels")}
+    if tag:                         # the currents go with the leakage they came from
+        keep["leak_current"] = np.array([parts[k].current for k in labels])
     high = fold(100.0)
     print("100 km: total at 75 / at the equator "
           f"{high[-1, LATITUDES.index(70.0)].sum() / high[-1, 0].sum():.4f} (70 deg)", flush=True)
-    np.savez(C.OUT / "basis-lat.npz", folded=high, latitudes=np.array(LATITUDES), **keep)
+    np.savez(C.OUT / f"basis-lat{tag}.npz", folded=high, latitudes=np.array(LATITUDES), **keep)
+    if not low:
+        print(f"wrote basis-lat{tag}.npz in", C.OUT)
+        return
     w = altitude_weights()
     print("low-phase altitude shares:", dict(zip(ALTITUDES, np.round(w, 3))))
     by_alt = []
@@ -93,10 +101,10 @@ def main():
         print(f"{h:.0f} km: total / total(100 km) at the equator "
               f"{by_alt[-1][-1, 0].sum() / high[-1, 0].sum():.4f}", flush=True)
     by_alt = np.array(by_alt)
-    np.savez(C.OUT / "basis-low.npz", folded=np.tensordot(w, by_alt, axes=1),
+    np.savez(C.OUT / f"basis-low{tag}.npz", folded=np.tensordot(w, by_alt, axes=1),
              latitudes=np.array(LATITUDES), altitudes=np.array(ALTITUDES),
              altitude_weights=w, folded_by_altitude=by_alt, **keep)
-    print("wrote basis-lat.npz and basis-low.npz in", C.OUT)
+    print(f"wrote basis-lat{tag}.npz and basis-low{tag}.npz in", C.OUT)
 
 
 if __name__ == "__main__":

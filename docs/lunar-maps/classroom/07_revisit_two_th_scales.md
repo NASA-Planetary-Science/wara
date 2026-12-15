@@ -44,6 +44,19 @@ members are the least well known, and the Gd/Sm/H yields that phase E borrows fr
 Doubling Sm and Gd moves α from 0.76 to 0.81. That is not the answer, but it points
 the right way.
 
+**Step 5: read the nuclear data.** Listing each capture tag's unscattered lines
+showed Ca capture at 1.94, 2.00, 2.58 and 2.61 MeV, and nothing above 3 MeV.
+ENSDF says 40Ca(n,γ) emits 6.42 MeV in 43.5 of 100 captures and 4.42 MeV in 17.1.
+A 20 cm sphere test (`phaseE_capture_lines.py`) shows that every ENDF/B-VII and VIII
+Ca-40 table in the installation lacks those lines, and Mg-24's `.80c` has no capture
+lines at all. ENDF/B-VI's natural tables have them.
+- The fake Ca line at 2.61 MeV sat under Th's photopeak and took 0.5 ppm of the
+  highland's Th.
+- Rebuilt with the right lines, the fit improves, but the two Th scales remain.
+
+Two lessons: **a library is data, and data can be wrong**; and fixing a real error
+need not fix the problem you were chasing.
+
 **Why the fast-neutron test had to fail.** Any background term whose amplitude follows
 a quantity correlated with composition is a composition term in disguise. That is
 lesson 06's degeneracy, again: the background may follow only what composition cannot
@@ -114,3 +127,5 @@ named open problem: what makes 1.5–3 % more counts at 0.75–1.4 MeV over mare
    contrast a natural ally of the photopeak scale rather than of the full-fit scale?
 7. Name one measurement that could decide the 0.76 against the 1.00, and say what
    each answer would look like.
+8. The `.80c` Ca table puts capture photons at 2.61 MeV. Why does that bias Th's
+   *zero* more than its *contrast*? (Think about where Ca capture is strongest.)
