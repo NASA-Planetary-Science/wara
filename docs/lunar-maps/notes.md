@@ -1947,6 +1947,10 @@ numbers.)
     emulator library rebuilt on it.
   - `main` stays on `.80c` until then, so every map in this entry comes from one
     consistent chain.
+  - Phase B's item-8 model spectra carried the same false line. It is strongest in
+    Ca-rich highland, so it lowered the model's Th contrast in Lawrence's window: about
+    1.38 counts out of 7.27 counts/ppm × ~6 ppm of contrast, ~1.5 %. Too small to move
+    phase B's 0.75.
 
 **Revisit: phase A's line shifts.** Phase A had K, Th and Fe reading 15–40 keV low on
 the mission sum, and phase B blamed the continuum's pull. The final fit settles it.
