@@ -46,6 +46,12 @@ evaluations also disagree on Ca and Mg *inelastic* yields (+23 % and −13 %). S
 table to fix one reaction brings in all of its other reactions too. Notes: "The chain
 rebuilt on ENDF/B-VI Ca and Mg".
 
+A fast-neutron sphere test then split the two. ENDF/B-VI stores inelastic photons as
+40–160 keV histogram boxes, not lines. For Ca the integrals still match ENDF/B-VIII.
+Mg's `.62c` is missing lines that exist (0.585, 2.754, much of 1.809 MeV). A basis
+with Ca from ENDF/B-VI and Mg from ENDF/B-VIII restores MgO. Notes: "Ca's and Mg's
+fast-neutron lines, table by table".
+
 ## Numbers to carry
 
 | Number | Value | From |

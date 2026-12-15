@@ -2093,3 +2093,89 @@ Apollo 12 5.8 / 6.58 / 7.80; Apollo 14 12.7 / 9.64 / 10.74; Apollo 16 2.2 / 2.05
   - the low-energy excess and Th's two scales;
   - the MgO–TiO₂–FeO trade.
 
+### 2026-12-15 — Ca's and Mg's fast-neutron lines, table by table
+
+**The test** (`phaseE_inelastic_lines.py`, 42 MCNP runs).
+- **Setup:** neutrons of one energy (2–14 MeV) at the centre of a 0.5 cm sphere of
+  the natural element; ENDF/B-VIII.0 and VII.0 by isotope, against ENDF/B-VI's
+  natural `.62c`.
+- **Method:** each line's photons over its sidebands, per atom and per cm of neutron
+  path, is its production cross-section. Photon self-absorption (2–4 %) is corrected.
+- `.70c` and `.80c` are identical for every line here.
+
+**First finding: `.62c` has no discrete inelastic lines.** ENDF/B-VI's natural Ca and
+Mg tabulate their inelastic photons as histograms. Each line becomes a flat box 40–160
+keV wide; Ca's 3.737 MeV, for example, is 32 mb in each of five 10 keV bins. Measured
+over a window wide enough to hold the box:
+
+| Line (MeV) | Library | 2 | 3 | 4.5 | 6 | 8 | 10 | 14 MeV | TANGRA, 14.1 MeV |
+|---|---|---|---|---|---|---|---|---|---|
+| Ca 3.737 (n,n′) | `.80c` | 0 | 0 | 138 | 165 | 178 | 207 | 135 | 88 ± 9 |
+| | `.62c` | 0 | 0 | 135 | 165 | 208 | 261 | 163 | |
+| Ca 3.904 (n,n′) | `.80c` | 0 | 0 | 146 | 171 | 155 | 139 | 61 | 39 ± 5 |
+| | `.62c` | 0 | 0 | 129 | 159 | 159 | 173 | 80 | |
+| Ca 0.891 (n,p) | `.80c` | 0 | 3 | 27 | 50 | 60 | 62 | 41 | 48 ± 5 |
+| | `.62c` | 0 | 2 | 23 | 32 | 38 | 51 | 24 | |
+| Ca 1.159 (n,p) | `.80c` | 15 | 23 | 40 | 74 | 77 | 69 | 32 | 29 ± 4 |
+| | `.62c` | 9 | 8 | 24 | 35 | 64 | 60 | 22 | |
+| Mg 1.369 (²⁴Mg) | `.80c` | 401 | 593 | 635 | 632 | 544 | 489 | (133)* | |
+| | `.62c` | 111 | 394 | 578 | 402 | 395 | 388 | 268 | |
+| Mg 2.754 (²⁴Mg) | `.80c` | 0 | 0 | 29 | 96 | 87 | 81 | — | |
+| | `.62c` | 0 | 0 | 1 | 11 | 16 | 19 | 17 | |
+| Mg 1.809 (²⁶Mg) | `.80c` | 18 | 55 | 108 | 124 | 133 | 44 | — | |
+| | `.62c` | 5 | 24 | 50 | 56 | 62 | 53 | 37 | |
+| Mg 0.585 (²⁵Mg) | `.80c` | 18 | 27 | 34 | 31 | 30 | 11 | 0 | |
+| | `.62c` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | |
+
+(mb per natural atom. *At 14 MeV `.80c` Mg-24 puts most of its photons in a continuum;
+the 1.369 MeV line over the local median is 133 mb. The measured values are TANGRA's
+angle-integrated ones, Prusachenko et al., arXiv:2508.19925. Measured Mg values
+(Olacel et al. 2014, GELINA) were not reachable.)
+
+**What it says.**
+- **Ca: the two evaluations agree where it matters.** 3.737 and 3.904 MeV agree within
+  ~10 % from 4.5 to 8 MeV, where most of the regolith's fast neutrons are.
+  - At 14.1 MeV both overshoot TANGRA's 3.737 and 3.904 MeV (by 50–85 %).
+  - `.80c` is nearer the measurement for four of six lines.
+  - With BGO's resolution, a 50 keV box at 3.7 MeV is invisible. `.62c` is the right
+    choice for Ca: its capture lines are the measured ones, and its inelastic lines
+    are as good as `.80c`'s.
+- **Mg: `.62c` is missing real lines.**
+  - It has no 0.585 MeV line at all (²⁵Mg's first level).
+  - It has about a tenth of `.80c`'s 2.754 MeV (²⁴Mg 4123 → 1369 keV) and half its
+    1.809 MeV (²⁶Mg's 2⁺).
+  - Near threshold, where nearly all ²⁴Mg inelastic scattering must end in one 1.369
+    MeV photon, it has a quarter of `.80c`'s yield at 2 MeV and two-thirds at 3 MeV.
+  - These are transitions that exist, so `.62c`'s Mg photon data are wrong in shape,
+    whatever their total.
+  - Mg's capture photons, the reason for the swap, are ~6 % of Mg's photons in the
+    basis (5.7 against ~100 counts/32 s).
+
+**A hybrid basis: Ca from `.62c`, Mg from `.80c`** (`phaseE_hybrid_basis.py`; variant
+"Ca from ENDF-B-VI, Mg from ENDF-B-VIII"). Phase C's cascade was rerun with only Ca
+swapped and refitted on the rebuilt emulator. Slopes against Level 5 (r for Al₂O₃):
+
+| Basis | χ²/dof | FeO | TiO₂ | MgO (1σ) | Al₂O₃ r | CaO | SiO₂ | K | Th | raw Th, K at the anchor |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all `.80c` (archived) | 1.0795 | 0.76 | 1.16 | 1.13 (2.4) | 0.33 | 1.48 | 1.23 | 0.89 | 1.01 | −1.26, −271 |
+| Ca and Mg `.62c` (`main`) | 1.0755 | 0.65 | 1.07 | 1.68 (3.3) | 0.25 | 1.36 | 1.33 | 0.91 | 1.01 | −0.96, −139 |
+| Ca `.62c`, Mg `.80c` | 1.0782 | **0.88** | 1.55 | **1.13 (2.4)** | **0.47** | 1.35 | **1.10** | 0.93 | 1.02 | −0.98, −179 |
+
+- The hybrid keeps the Ca fix's gains: Th's zero, CaO's offset (+0.9 wt%).
+- It restores MgO, and gives the best FeO, SiO₂ and Al₂O₃ of the three. TiO₂ is
+  worse.
+- **χ² still slightly prefers `.62c` Mg** (1.0755 against 1.0782).
+  - It is not line width. With the lines widened as in E06, the gap stays: 1.0625
+    against 1.0661.
+  - `.62c`'s Mg box adds counts at 1.27–1.43 MeV. That is inside the 1.05–1.4 MeV band
+    where the model already falls short of the data by 1.5–3 % (E06). A wrong shape can
+    lower χ² by filling a gap that has another cause, so χ² cannot decide this alone.
+
+**Where it stands.** The physics favours the hybrid: Ca's capture fixed, Mg's real lines
+kept. Adopting it means:
+- `CAPTURE_PHOTON_TABLES = {20: "20000.62c"}` in mcstudio (the maintainer's call);
+- phase D's library rebuilt (~4 h), since ⟨A⟩'s improvement may have come from Ca or
+  from Mg.
+
+`main` stays on the rebuilt Ca + Mg `.62c` chain until then.
+

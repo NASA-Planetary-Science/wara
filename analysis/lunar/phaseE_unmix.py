@@ -397,6 +397,12 @@ VARIANTS = {
                           "ree_scale": 2.0},
     "Ca and Mg from ENDF-B-VIII": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                    "basis": "../basis-80c/basis-lat.npz"},
+    "Ca from ENDF-B-VI, Mg from ENDF-B-VIII": {"n_bkg": 4, "parametric": True,
+                                               "start": "uniform",
+                                               "basis": "basis-lat-ca62.npz"},
+    "Ca from ENDF-B-VI, Mg from ENDF-B-VIII, lines wider": {
+        "n_bkg": 4, "parametric": True, "start": "uniform", "basis": "basis-lat-ca62.npz",
+        "broaden": (0.040, 1.0)},
     "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
@@ -434,7 +440,8 @@ def anchored(out, q):
 #: What is kept of every variant; "main" keeps the spectra too.
 #: Variants saved whole, residuals included, for phaseE_figures.py's E06.
 FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
-        "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VIII")
+        "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VIII",
+        "Ca from ENDF-B-VI, Mg from ENDF-B-VIII")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 
