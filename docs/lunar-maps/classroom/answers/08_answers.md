@@ -53,3 +53,9 @@
    - the thermal-flux change in a reference soil;
    - that no `.62c` table lacks data a `.80c` one had (photon production for
      inelastic, for instance).
+7. ⟨A⟩ comes from the fast-neutron leakage. It depends on the elastic and inelastic
+   *scattering* cross-sections that moderate the neutrons, and the rebuild changed
+   Ca's and Mg's. MgO comes from photon lines: Mg's 1.37 MeV inelastic line, and now
+   its capture lines. Its per-Mg inelastic photon yield fell 13 %, so the fit needs
+   more MgO for the same counts. One swap, two different reactions: the scattering
+   matches the data better, and the photon yields are unverified.

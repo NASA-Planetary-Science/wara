@@ -84,7 +84,8 @@ def components(energy, period="high", broaden=None, basis=None):
     YIELD_EMIN for the element tags and continua, per ppm for decay, plus the
     reference composition's weights and yields. *broaden* = (sigma0, power)
     widens them with :func:`extra_broadening`; *basis* names another
-    100-km basis file (phaseE_capture_fix.py's)."""
+    100-km basis file, relative to phase C's folder (the archived
+    ``../basis-80c/basis-lat.npz`` was built with ENDF/B-VIII Ca and Mg)."""
     import phaseC_figures as C
     from mcstudio.lunar_prospector import map_composition
 
@@ -394,8 +395,8 @@ VARIANTS = {
                                "broaden": (0.040, 0.0)},
     "Sm and Gd doubled": {"n_bkg": 4, "parametric": True, "start": "uniform",
                           "ree_scale": 2.0},
-    "Ca and Mg from ENDF-B-VI": {"n_bkg": 4, "parametric": True, "start": "uniform",
-                                 "basis": "basis-lat-endf6.npz"},
+    "Ca and Mg from ENDF-B-VIII": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                   "basis": "../basis-80c/basis-lat.npz"},
     "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
@@ -433,7 +434,7 @@ def anchored(out, q):
 #: What is kept of every variant; "main" keeps the spectra too.
 #: Variants saved whole, residuals included, for phaseE_figures.py's E06.
 FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
-        "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VI")
+        "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VIII")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 

@@ -1624,7 +1624,8 @@ are `analysis/lunar/phaseD_emulator_runs.py`.
     point. With backtracking, every pixel converges.
   - **The REE share must be passed everywhere.** In the calibration and in the ⟨A⟩
     step alike; without it, Sm came out 6 ppm at the median.
-- **Results** (D06, D07), against the published maps pixel for pixel:
+- **Results** (D06, D07), against the published maps pixel for pixel (`.80c`; the
+  rebuild at the end of phase E supersedes them):
 
   | | r | median difference |
   |---|---|---|
@@ -1748,7 +1749,8 @@ highland's everywhere. In mare, where Σₐ is 2.5× higher, that overpredicts c
 0.76 (0.81 with U free), and the mare's Fe-capture yields are the emulator's (D05,
 3.8 %).
 
-**The result (`main`; E01–E06).**
+**The result (`main`; E01–E06).** These are the `.80c` numbers. The chain was rebuilt on
+ENDF/B-VI Ca and Mg the same day; the last entry below supersedes them.
 - **The closure scale is s = 0.995.** Nothing was calibrated on flight data or ground
   truth. Even so, MCNP's absolute photon production, the leakage transport and the GRS
   model together put each pixel's oxides at 100 % to within 0.5 %. Across thirteen
@@ -1913,10 +1915,10 @@ numbers.)
   1.38 counts in Lawrence's 2.5–2.7 MeV Th window, against 5.36 from Th itself. That is
   a false Th signal a quarter the size of the real one, following Ca capture, and it
   was in every fit so far.
-- **The test.** `phaseE_capture_fix.py` reruns phase C's tagged cascade with Ca and Mg
-  swapped to `20000.62c` and `12000.62c`; the deck is otherwise identical. It folds
-  `basis-lat-endf6.npz`, and phase E is refitted on it (variant "Ca and Mg from
-  ENDF-B-VI").
+- **The test.** Phase C's tagged cascade was rerun with Ca and Mg swapped to
+  `20000.62c` and `12000.62c`, the deck otherwise identical (a one-off script, since
+  superseded by mcstudio itself, below). It was folded into a 100 km basis and phase E
+  refitted on it.
 
 - **The result.** With the measured Ca and Mg lines, Ca capture's counts above 4 MeV
   rise from 1.6 to 10.0 per 32 s, and its counts in the Th window fall from 1.38 to
@@ -1939,14 +1941,15 @@ numbers.)
     so is the full fit's contrast.
   - MgO and TiO₂ move, because Mg now has capture lines to compete for. The fit's
     other assumptions were tuned on the old basis, so these two are not yet results.
-- **What follows.**
+- **What followed.** The maintainer chose the fix in mcstudio, and the chain was
+  rebuilt (last entry).
   - Every mcstudio planetary deck that uses Ca or Mg from `.80c` gets their capture
     photons wrong. Phases B–D did.
   - The fix belongs in mcstudio's material tables (a maintainer's decision: it mixes
     library generations, Ca and Mg only), followed by phase C's basis and phase D's
     emulator library rebuilt on it.
-  - `main` stays on `.80c` until then, so every map in this entry comes from one
-    consistent chain.
+  - `main` stayed on `.80c` until the rebuild below, so every map in this entry comes
+    from one consistent chain.
   - Phase B's item-8 model spectra carried the same false line. It is strongest in
     Ca-rich highland, so it lowered the model's Th contrast in Lawrence's window: about
     1.38 counts out of 7.27 counts/ppm × ~6 ppm of contrast, ~1.5 %. Too small to move
@@ -1990,3 +1993,103 @@ be.
 are not written yet. Also not done: validation against the returned soils' majors, the
 half-degree deconvolution (1.7, phase F), and the source of the low-energy excess
 (capture spectra, above).
+
+### 2026-12-14 — The chain rebuilt on ENDF/B-VI Ca and Mg
+
+**The change.** mcstudio (`c779e4c`) now writes Ca and Mg as `20000.62c` and
+`12000.62c` in every planetary deck, whenever the installed xsdir has them
+(`CAPTURE_PHOTON_TABLES`; the rest stays `.80c`). Rebuilt on it:
+- phase C's basis: the tagged cascade, K/Th/U decay and the refolds to 100 km and
+  the low phase;
+- phase D's 36-composition library, ~4 h;
+- all 16 phase E variants.
+
+The `.80c` runs are kept beside the new ones (`mcnp/phaseC/basis-80c`,
+`mcnp/phaseD/emulator-80c`, `phaseE/unmixed-80c`). The variant "Ca and Mg from
+ENDF-B-VIII" refits on the old basis, with the new emulator.
+
+**Not only the capture photons changed.** The two evaluations differ in fast-neutron
+data too. At the farside-highland reference, per producer, summed over the spectrum
+(counts/32 s):
+- Ca capture 65 → 75. Its false peak at 2.56–2.66 MeV halves (0.82 → 0.47).
+- Ca inelastic ("Ca other") 208 → 255, +23 % in every band.
+- Mg inelastic 101 → 87, −13 %.
+- Mg capture 5.7 → 5.9.
+
+The lunar model's counts in phase C's five line windows rise 2–4.5 %. The capture-line
+audit says which capture data are right. Nothing here yet says which inelastic data
+are: **an open item**, and a 14 MeV/fission-spectrum version of the sphere test is how
+to check it.
+
+**Phase D.**
+- **Calibration scales:** thermal 0.986, epithermal 1.040, fast 1.547. They were 0.996,
+  1.046 and 1.531.
+- **Leave-one-out:** within ±0.6 points of the old values, except two that cross phase
+  E's 5 % cut on MCNP noise.
+  - Ti capture went from 3.5 to 5.1 %, so it now borrows Fe capture's composition
+    dependence.
+  - Ca capture went from 5.1 to 4.7 %, so it no longer does.
+  - The variant on the old basis shows this flip barely moves TiO₂'s slope (1.16).
+    Still, a hard cut that flips on noise is fragile.
+- **The inversions** (r, median difference, against the same references):
+
+  | | `.80c` | rebuilt |
+  |---|---|---|
+  | Sm vs Elphic | 0.570, +2.07 ppm | 0.574, +1.95 ppm |
+  | H vs Feldman | 0.464, +1.94 ppm | 0.480, −2.59 ppm |
+  | ⟨A⟩ vs Level 5 | 0.894, +0.22 | **0.960, +0.04** |
+
+  H medians by |latitude| (0–50, 50–70, 70–80, 80–90°): 50, 39, 35, 69 ppm. They were
+  51, 40, 40, 72; Feldman's are 56, 55, 60, 95.
+- **The fast rate's ⟨A⟩ improves markedly.** Ca's and Mg's fast-neutron cross-sections
+  are part of what the fast leakage measures.
+- **Temperature, Diviner minus 250 K:** Sm +0.1 ppm at the equator and −1.2 at the
+  poles; H +0.6 and −6.5.
+
+**Phase E (`main`).**
+
+| | `.80c` | rebuilt |
+|---|---|---|
+| χ²/dof (median) | 1.0795 | **1.0755** |
+| s | 0.995 | 0.998 |
+| raw Th / K, farside highland (before anchoring) | −1.26 ppm / −271 ppm | **−0.96 / −139** |
+| α at Th 1–3 / 3–6 / > 6 ppm | 0.62 / 0.70 / 0.76 | 0.68 / 0.72 / 0.77 |
+| Th slope, r (against Level 5) | 1.01, 0.97 | 1.01, 0.97 |
+| K slope, r | 0.89, 0.95 | 0.92, 0.96 |
+| FeO slope, r, offset | 0.76, 0.79, +2.3 | 0.65, 0.75, +2.0 |
+| TiO₂ slope, r, offset | 1.16, 0.71, −0.1 | 1.07, 0.73, −0.8 |
+| MgO slope, r, offset | 1.13, 0.70, +1.7 | 1.68, 0.64, +4.2 |
+| Al₂O₃ slope, r | 0.62, 0.33 | 0.62, 0.25 |
+| CaO slope, r, offset | 1.48, 0.55, +2.5 | 1.36, 0.56, **+0.3** |
+| SiO₂ slope, r, offset | 1.23, 0.73, +2.3 | 1.33, 0.72, +3.3 |
+| per-pixel 1σ: FeO, MgO, CaO, K, Th | 1.0, 2.4, 3.5, 141, 0.13 | 1.0, 3.3, 3.0, 130, 0.13 |
+| farside highland TiO₂, MgO, CaO (wt%) | 0.2, 5.6, 22.7 | −0.7, 7.1, 20.8 |
+| Th vs Kaguya, K vs Kaguya (slopes) | 1.43, 1.41 | 1.47, 1.45 |
+| lunar share 0.75–2.5 / 5–8 MeV | 36 % / 60 % | 38 % / 62 % |
+| pole minus equator against Level 5: FeO, SiO₂ | +1.8, −0.3 | +1.7, +0.1 |
+
+Landing sites, anchored Th (soil / ours / Level 5): Apollo 11 1.94 / 1.69 / 1.49;
+Apollo 12 5.8 / 6.58 / 7.80; Apollo 14 12.7 / 9.64 / 10.74; Apollo 16 2.2 / 2.05 /
+2.45.
+
+**What it means.**
+- **The data prefer the measured lines.** χ² falls, and the free zeros move toward
+  the meteorites: highland raw Th −1.26 → −0.96 ppm, K −271 → −139 ppm. CaO's offset
+  goes from +2.5 to +0.3 wt%.
+- **Th does not move.** Its contrast stays 1.01× Level 5, and the photopeak still asks
+  for 0.7–0.77 of it. The false Ca line was a zero problem, not the two-scale problem.
+- **MgO, FeO and TiO₂ get worse.**
+  - MgO's slope goes from 1.13 to 1.68 and its 1σ from 2.4 to 3.3 wt%. Mg now has
+    capture lines and 13 % less inelastic yield, so more MgO is needed for the same
+    1.37 MeV counts, and its constraint is weaker.
+  - FeO's compression deepens (0.65).
+  - Highland TiO₂ goes negative (−0.7 wt%).
+  - The variant on the old basis with the new emulator returns MgO 1.13 and TiO₂ 1.16,
+    so it is the basis that moves them, not the emulator.
+  - These three trade against each other and against the background shapes. With
+    the inelastic question open they are not results either way.
+- **Carried forward:** `main` is the rebuilt chain. The open items are:
+  - which Ca/Mg inelastic evaluation is right;
+  - the low-energy excess and Th's two scales;
+  - the MgO–TiO₂–FeO trade.
+

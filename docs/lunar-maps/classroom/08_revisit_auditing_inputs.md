@@ -38,6 +38,14 @@ whether anyone looked. Here the answers were: an evaluation nobody had checked a
 ENSDF; a calibration that was fine; and a timing cut described in a comment but never
 applied.
 
+**Postscript: the rebuild.** The maintainer took the fix into mcstudio, and phases
+C–E were rerun on it. The data agreed with the measured lines: χ² fell, the free zeros
+moved toward the meteorites, and ⟨A⟩ from the fast rate went from r 0.89 to 0.96
+against Level 5. Th did not move. MgO, FeO and TiO₂ got worse, because the two
+evaluations also disagree on Ca and Mg *inelastic* yields (+23 % and −13 %). Swapping a
+table to fix one reaction brings in all of its other reactions too. Notes: "The chain
+rebuilt on ENDF/B-VI Ca and Mg".
+
 ## Numbers to carry
 
 | Number | Value | From |
@@ -89,3 +97,5 @@ applied.
    say why the full fit is immune to it while a single-line fit is not.
 6. Mixing ENDF/B-VI Ca and Mg into an otherwise ENDF/B-VIII.0 material: what could go
    wrong, and what would you check before making it the default?
+7. After the rebuild, ⟨A⟩ from the fast rate improved but MgO from the spectrum got
+   worse. Both come from the same swap. Which reactions does each depend on?
