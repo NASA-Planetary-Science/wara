@@ -78,6 +78,23 @@ def extra_broadening(energy, sigma0, power):
     return k / k.sum(0, keepdims=True)
 
 
+#: The phase C basis the fit uses, by period: phase C's, with its "Ti capture"
+#: part from ENDF/B-VI (phaseE_ti_capture.py). ENDF/B-VIII's Ti-48 puts the
+#: 6.76 and 6.42 MeV capture lines at a quarter of the IAEA's adopted
+#: strength; ENDF/B-VI's natural Ti has them right but no inelastic lines, so
+#: only the capture part is exchanged.
+BASIS = {"high": "basis-lat-ti62.npz", "low": "basis-low-ti62.npz"}
+
+#: The low-energy tail (fraction, e-folding / E) on every lunar component.
+#: Without it the residual has a surplus below each strong line and a dip on
+#: it, the photopeak asks for ~0.7 of the full fit's Th, and chi2 is 0.024
+#: higher; a 40 % tail falling by e over 0.3 E removes all three (notes,
+#: 2026-12-15). It stands in for matter the model leaves out between the
+#: Moon and the crystal (spacecraft, boom, housing) and for nuclear data
+#: still wrong; it is not yet physics.
+TAIL = (0.4, 0.3)
+
+
 def low_energy_tail(energy, fraction, scale):
     """A channel-to-channel matrix that moves *fraction* of each source
     channel's counts into an exponential tail below it, falling by e over
@@ -85,7 +102,7 @@ def low_energy_tail(energy, fraction, scale):
     spacecraft, the boom) on their way to the crystal arrive this way: below
     their line, not around it."""
     below = energy[None, :] - energy[:, None]                  # E_source - E_target
-    k = np.where(below > 0, np.exp(-below / (scale * energy[None, :])), 0.0)
+    k = np.where(below > 0, np.exp(-np.clip(below, 0, None) / (scale * energy[None, :])), 0.0)
     norm = k.sum(0, keepdims=True)
     k = np.divide(k, norm, out=np.zeros_like(k), where=norm > 0) * fraction
     return k + np.diag(1.0 - fraction * (norm[0] > 0))
@@ -97,7 +114,9 @@ def components(energy, period="high", broaden=None, basis=None, tail=None):
     YIELD_EMIN for the element tags and continua, per ppm for decay, plus the
     reference composition's weights and yields. *broaden* = (sigma0, power)
     widens them with :func:`extra_broadening`; *basis* names another
-    100-km basis file, relative to phase C's folder (the archived
+    100-km basis file, relative to phase C's folder, in place of
+    :data:`BASIS` (``basis-lat.npz`` is phase C's own, all ENDF/B-VIII but Ca;
+    the archived
     ``../basis-80c/basis-lat.npz`` was built with ENDF/B-VIII Ca and Mg,
     ``../basis-camg62/basis-lat.npz`` with ENDF/B-VI Ca and Mg). *tail* =
     (fraction, scale) adds :func:`low_energy_tail` to every lunar part."""
@@ -105,7 +124,7 @@ def components(energy, period="high", broaden=None, basis=None, tail=None):
     from mcstudio.lunar_prospector import map_composition
 
     from wara.planetary.lp_emulator import YIELD_EMIN
-    z = C.basis(basis or ("basis-lat.npz" if period == "high" else "basis-low.npz"))
+    z = C.basis(basis or BASIS[period])
     edges = z["channel_edges"]
     width = float(np.median(np.diff(energy)))
     ref = dict(map_composition(REFERENCE).weights)
@@ -259,8 +278,9 @@ def background(res, var, m):
 
 def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
           parametric=False, period="high", latitude_terms=False, fit_range=FIT,
-          th_u=TH_U, fast_tie=False, broaden=None, ree_scale=1.0, basis=None, tail=None):
+          th_u=TH_U, fast_tie=False, broaden=None, ree_scale=1.0, basis=None, tail=TAIL):
     """The whole fit. Returns a dict of per-pixel results and diagnostics.
+    *tail* is :data:`TAIL` unless given (None for none).
     *th_u* ties U to Th at that ratio (None fits U free). *fast_tie* lets the
     background's amplitudes follow LP-NS's fast rate too: the lunar neutrons
     that reach the crystal make lines of its own (Ge, Bi), and they follow the
@@ -401,7 +421,8 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
 #: amplitudes follow only the cosmic-ray level (the spacecraft rides with the
 #: GRS, so its background does not see latitude; letting it follow sin^2 lat
 #: puts a 4 wt% SiO2 bias between pole and equator), started from a uniform
-#: Moon, with the emulator's transport.
+#: Moon, with the emulator's transport, on :data:`BASIS` with :data:`TAIL`.
+#: The archived Ca/Mg bases keep ENDF/B-VIII Ti capture.
 VARIANTS = {
     "main": {"n_bkg": 4, "parametric": True, "start": "uniform"},
     "background follows fast neutrons": {"n_bkg": 4, "parametric": True, "start": "uniform",
@@ -416,12 +437,11 @@ VARIANTS = {
                                    "basis": "../basis-80c/basis-lat.npz"},
     "Mg from ENDF-B-VI too": {"n_bkg": 4, "parametric": True, "start": "uniform",
                               "basis": "../basis-camg62/basis-lat.npz"},
-    "Ti capture from ENDF-B-VI": {"n_bkg": 4, "parametric": True, "start": "uniform",
-                                  "basis": "basis-lat-ti62.npz"},
+    "Ti capture from ENDF-B-VIII": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                    "basis": "basis-lat.npz"},
     "low-energy tail 0.3, 0.15 E": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "tail": (0.3, 0.15)},
-    "low-energy tail 0.4, 0.3 E": {"n_bkg": 4, "parametric": True, "start": "uniform",
-                                   "tail": (0.4, 0.3)},
+    "no low-energy tail": {"n_bkg": 4, "parametric": True, "start": "uniform", "tail": None},
     "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
@@ -460,8 +480,8 @@ def anchored(out, q):
 #: Variants saved whole, residuals included, for phaseE_figures.py's E06.
 FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
         "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VIII",
-        "Mg from ENDF-B-VI too", "Ti capture from ENDF-B-VI", "low-energy tail 0.3, 0.15 E",
-        "low-energy tail 0.4, 0.3 E")
+        "Mg from ENDF-B-VI too", "Ti capture from ENDF-B-VIII", "low-energy tail 0.3, 0.15 E",
+        "no low-energy tail")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 

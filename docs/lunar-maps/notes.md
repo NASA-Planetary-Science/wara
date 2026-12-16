@@ -2434,3 +2434,68 @@ is untouched. `main` was refitted with 11 tails (the scan is kept in
 it supersedes "the low-energy excess follows Σₐ". Σₐ follows Th and FeO, and the tail
 grows with the line strengths.
 
+### 2026-12-15 — `main` takes Ti's ENDF/B-VI capture and the low-energy tail
+
+**Decision (maintainer).**
+- Phase E's result is now fitted on phase C's basis with its "Ti capture" part from
+  ENDF/B-VI (`BASIS` in `phaseE_unmix.py`, built by `phaseE_ti_capture.py`).
+- Every lunar component carries the low-energy tail `TAIL = (0.4, 0.3)`: 40 % of each
+  channel's counts moved into an exponential below it, falling by e over 0.3 E.
+- The tail is a stand-in "for now". The maintainer's reading is that it comes from
+  spacecraft and detector geometry and materials the model leaves out, together with
+  nuclear data still wrong.
+- Gd's and Sm's line spectra are set aside.
+
+All 20 variants were refitted on this basis, so each robustness test is now relative
+to the new `main`. The previous fits are kept in `phaseE/before-ti62-tail`. Two
+variants undo one choice each: "no low-energy tail" and "Ti capture from
+ENDF-B-VIII".
+
+| | χ²/dof | α (Th 1–3/3–6/>6) | KREEP-mare excess (0.75–0.9 / 1.05–1.4 / 2–3 MeV) | raw Th / K at the anchor |
+|---|---|---|---|---|
+| `main` | **1.0516** | **0.90/0.92/0.97** | +2.1 / +0.6 / −2.4 | **0.85 ppm / 549 ppm** |
+| no tail | 1.0789 | 0.64/0.69/0.75 | +15.7 / +12.7 / −11.4 | −1.09 / −180 |
+| Ti capture `.80c` | 1.0548 | 0.86/0.93/0.98 | +0.5 / +0.8 / −0.5 | 1.09 / 564 |
+
+Slopes against Level 5 (r; median 1σ):
+
+| | FeO | TiO₂ | MgO | Al₂O₃ | CaO | SiO₂ | K | Th |
+|---|---|---|---|---|---|---|---|---|
+| `main` | 0.96 (0.78; 1.6) | 0.90 (0.68; 0.9) | 1.32 (0.75) | 0.88 (0.43) | 1.67 (0.63) | 1.18 (0.78) | 1.31 (0.96) | 1.32 (0.97) |
+| no tail | 0.70 (0.77; 1.0) | 0.57 (0.69; 0.6) | 1.24 (0.68) | 0.59 (0.28) | 1.12 (0.61) | 1.16 (0.73) | 0.98 (0.96) | 1.04 (0.97) |
+
+Against Kaguya, K and Th are 1.92 and 2.07 (they were 1.52 and 1.56 with no tail).
+
+**What changed.**
+- **Th has one scale.** The photopeak agrees with the full fit to within 3–10 %. The
+  two-scale problem is closed as a fitting question; it is open as a physics question.
+- **The raw zero is physical without being told.** Before anchoring, the farside
+  highlands' Th and K come out at 0.85 ppm and 549 ppm, against −0.92 and −154 with no
+  tail. The anchor values are 0.37 and 220. With no tail, the fit had to put negative
+  Th on the highlands to give the excess to the continuum. With the tail, the
+  highlands come out nearly right before any anchor.
+- **TiO₂ (0.90) and FeO (0.96) are close to Level 5's contrast.** The tail alone would
+  have put TiO₂ at 2.03. ENDF/B-VI's Ti capture lines bring it back.
+- **The costs.**
+  - K, Th, MgO, SiO₂ and CaO contrasts are 1.2–1.7× Level 5, and 2× Kaguya for Th.
+  - The per-pixel errors grow by about half: the tail takes counts out of the lines
+    the fit reads.
+  - The landing sites agree less well with the soils: rms log ratio 0.244 against
+    0.146 with no tail (Apollo 12: 8.47 against 5.8 ppm; Apollo 14 right at 12.54
+    against 12.7).
+- **The residual is now line structure, not a continuum** (E06). KREEP minus highland
+  swings ±30 counts/MeV around each strong line (dips at 0.91, 1.38, 2.2 and 2.6 MeV,
+  peaks just above 1.0 and at 1.6 MeV), with the band sums near zero. A tail of one
+  fixed shape on every line is too crude to place the counts line by line. Modelled
+  matter would put them where they belong.
+
+**What would replace the tail.** Prettyman et al. (2006, appendix C, fig. 11) modelled
+the GRS in 71 zones from the engineering drawings. Two of them are missing from
+mcstudio's `GammaSpectrometer`:
+- the **packaging between the BGO and the shield**;
+- the **instrument housing**.
+
+They too left out the boom and its coupling. The next physics step is to give the
+spectrometer model those zones (library work in mcstudio), refold the basis, and see
+how much of the tail the model then makes. What is left measures the nuclear data.
+

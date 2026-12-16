@@ -66,4 +66,12 @@
    TiO₂'s contrast (slope 1.53) to make up for them. With the real line strengths, the
    same counts need less Ti contrast (0.57), and each pixel's TiO₂ is twice as well
    determined.
+9. With no tail, the fit had no lunar shape that could make counts just below the lines.
+   It used the only freedom it had, the anchored zero. Highland Th went negative, which
+   lowered the line part everywhere and let the continuum grow. With the tail, the lines
+   alone account for the data, and the unanchored highland value lands near the true
+   0.37 ppm without being told. That is evidence: a model closer to the truth needs less
+   help from the anchor. It is not proof, because any extra low-energy freedom shaped
+   like the missing physics would do the same. The tail shows the *shape* of what is
+   missing, not its *cause*. Modelling the matter is what would prove it.
 

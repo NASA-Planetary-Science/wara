@@ -71,6 +71,10 @@ Two more audits followed.
   - Taking only Ti's capture part from ENDF/B-VI (the basis is tagged by producer)
     halves TiO₂'s error and moves its slope from 1.53 to 0.57. The excess is
     untouched.
+- **The excess is a tail.** The residual has a dip on every strong line and a surplus
+  just below it. Moving 40 % of each line's counts into a tail below it removes the
+  excess and gives Th one scale. `main` now carries it, as a stand-in for detector and
+  spacecraft matter the model leaves out. The price is contrasts 1.2–1.7× Level 5.
 
 ## Numbers to carry
 
@@ -127,3 +131,5 @@ Two more audits followed.
    worse. Both come from the same swap. Which reactions does each depend on?
 8. A table can conserve energy per capture and still be wrong for mapping. How? Why does
    Ti's TiO₂ *contrast* fall when its lines get *stronger*?
+9. With the tail, the raw highland Th before anchoring went from −0.92 to +0.85 ppm. Why
+   is that evidence for the tail, and why is it not proof?
