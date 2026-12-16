@@ -2499,3 +2499,26 @@ They too left out the boom and its coupling. The next physics step is to give th
 spectrometer model those zones (library work in mcstudio), refold the basis, and see
 how much of the tail the model then makes. What is left measures the nuclear data.
 
+**Next step (deferred, 2026-12-15): model the matter, retire the tail.**
+1. In mcstudio, add the BGO packaging and the instrument housing as optional parts
+   of `GammaSpectrometer`, with defaults unchanged, a test, an example and docs.
+   Then give Lunar Prospector's GRS the values from Prettyman et al. (2006,
+   fig. 11, appendix C) and Feldman et al. (2004). Where the papers give no
+   thickness, use an engineering estimate and label it as one. Changing the LP
+   default is the maintainer's call.
+2. Refit the phototube masses to the ground calibration, since added matter changes
+   that fit (`phaseC_angular_response.py`, ~10 min). Rerun phase C's beam responses
+   and rebuild the phase E basis (`phaseC_basis.py`, `phaseE_basis.py`,
+   `phaseE_ti_capture.py`, ~35 min). Phase D needs no rerun: its emulator works
+   from what leaves the surface.
+3. Rescan the tail on the new basis, then refit all variants (~1.5 h).
+   - **If the tail's best fraction falls toward zero,** the matter was the cause:
+     drop `TAIL`.
+   - **If it stays,** what remains points to the boom (not modelled by Prettyman
+     either) or to nuclear data.
+   - Either way, the line-by-line residual in E06 is the test, along with whether
+     the contrasts (now 1.2–1.7× Level 5) and the landing sites (rms 0.244) come
+     back.
+
+Estimated at 4–5 h in all, about half of it MCNP and fitting.
+
