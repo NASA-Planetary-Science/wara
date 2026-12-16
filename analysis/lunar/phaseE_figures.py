@@ -285,7 +285,7 @@ def th_contribution(name):
     e = z["energy"]
     sel = (e >= U.FIT[0]) & (e < U.FIT[1])
     v = U.VARIANTS[name]
-    comp, _, _ = U.components(e, "high", v.get("broaden"), v.get("basis"))
+    comp, _, _ = U.components(e, "high", v.get("broaden"), v.get("basis"), v.get("tail"))
     col = U.at_latitude(comp["Th decay"][:, sel], out["lat"])
     th_u = U.VARIANTS[name].get("th_u", U.TH_U)
     if th_u:

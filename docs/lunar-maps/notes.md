@@ -2359,3 +2359,78 @@ tagged by producer, so the two can be combined.
 - `main` is unchanged. Whether "Ti capture from ENDF-B-VI" becomes `main` is the
   maintainer's call: it moves TiO₂ from 1.53 to 0.57× Level 5.
 
+### 2026-12-15 — The excess is a low-energy tail
+
+**Its shape, channel by channel.** The residual against feldspathic highland, KREEP
+mare, in counts per two channels (36 keV):
+- **Positive** at 0.75–0.85 and 1.02–1.30 MeV.
+- **Negative** at 0.91–0.95 and 1.37–1.52 MeV.
+- The dips sit on the model's strong lines: Ac-228's 911/969 keV (Th series), K's
+  1.461, Mg's and Ti's 1.37–1.38.
+- The excess sits just below each dip, and grows with Th in KREEP.
+
+The data have counts below their lines that the model puts in the lines. A symmetric
+widening (E06) explains part of it. A **tail below each line**, which is what photons
+scattered on their way to the crystal make, is the shape the residual draws.
+
+**The test.** `low_energy_tail(energy, fraction, scale)` in `phaseE_unmix.py` moves
+*fraction* of every lunar component's counts in each channel into an exponential
+below it, with e-folding *scale* × E. Counts are conserved; the non-lunar background
+is untouched. `main` was refitted with 11 tails (the scan is kept in
+`phaseE/tailscan`; two are variants):
+
+| tail (fraction, scale) | χ²/dof | s | KREEP-mare excess 0.75–0.9 / 1.05–1.4 / 2–3 MeV | α (Th 1–3/3–6/>6) | Th | K | FeO | TiO₂ | MgO | SiO₂ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| none (`main`) | 1.0792 | 0.985 | +14.3 / +12.8 / −8.6 | 0.68/0.71/0.76 | 1.02 | 0.93 | 0.88 | 1.53 | 1.15 | 1.10 |
+| 0.1, 0.15 | 1.0710 | 0.984 | +10.7 / +9.7 / −7.5 | 0.70/0.75/0.81 | 1.07 | 0.99 | 0.93 | 1.61 | 1.15 | 1.08 |
+| 0.2, 0.15 | 1.0637 | 0.978 | +6.9 / +6.7 / −6.1 | 0.76/0.80/0.86 | 1.12 | 1.06 | 1.01 | 1.72 | 1.15 | 1.04 |
+| **0.3, 0.15** | 1.0590 | 0.968 | +3.2 / +3.9 / −4.3 | 0.84/0.87/0.94 | 1.18 | 1.13 | 1.10 | 1.87 | 1.13 | 1.00 |
+| 0.4, 0.15 | 1.0578 | 0.966 | −0.5 / +1.3 / −2.3 | 0.83/0.95/1.02 | 1.24 | 1.21 | 1.20 | 2.05 | 1.11 | 0.95 |
+| 0.3, 0.3 | 1.0577 | 0.975 | +4.1 / +3.8 / −3.1 | 0.82/0.84/0.91 | 1.22 | 1.17 | 1.11 | 1.84 | 1.26 | 1.10 |
+| **0.4, 0.3** | **1.0548** | 0.969 | **+0.5 / +0.8 / −0.5** | **0.86/0.93/0.98** | 1.31 | 1.28 | 1.24 | 2.03 | 1.29 | 1.09 |
+| 0.5, 0.3 | 1.0548 | 0.974 | −2.9 / −2.0 / +2.4 | 0.79/0.97/1.07 | 1.38 | 1.37 | 1.38 | 2.21 | 1.30 | 1.08 |
+
+(slopes against Level 5; 0.05-scale tails do less for the same fraction).
+
+**What it shows.**
+- **One change removes the excess and the two Th scales together.** With 40 % of the
+  lunar counts in a tail of e-folding 0.3 E:
+  - the 0.75–0.9, 1.05–1.4 and 2–3 MeV residuals go to zero;
+  - the photopeak asks for 0.86–0.98 of the full fit's Th;
+  - χ² falls by 0.024, twice what the widening did.
+
+  The two scales of the revisit were one mismodelled response.
+- **But every contrast grows.** Weaker lines per unit of each element need more
+  contrast for the same counts. At (0.4, 0.3): Th 1.31×, K 1.28×, FeO 1.24× and TiO₂
+  2.03× Level 5. The closure scale stays 0.97, so the absolute level holds while the
+  contrast grows.
+- **The landing sites cannot choose.** Anchored Th against the soils (rms log ratio):
+
+  | | rms | Apollo 12 |
+  |---|---|---|
+  | `main` | 0.162 | |
+  | tail (0.3, 0.15) | 0.144 | |
+  | tail (0.4, 0.3) | 0.196 | 8.35, against a 5.8 ppm soil |
+  | Level 5 | 0.222 | |
+
+  Four sites and a 150 km footprint are too few.
+- **The source is unknown, and 30–40 % is large.**
+  - It is not the shield. Phase C models the 55 keV veto, so photons that scatter in
+    the plastic without vetoing are already in the response.
+  - Unmodelled matter near the crystal (housing, electronics, the 2.5 m boom, the bus
+    when the spin puts it nadir-ward) makes such a tail. A rough solid angle for the
+    bus gives a few per cent, not 40.
+  - A modelled leakage that is too hard would look the same, for instance photons
+    made deeper than the model makes them.
+  - The tail as fitted is a stand-in for whichever of these it is. It shows what shape
+    the missing physics has, not what it is.
+- **The tests that would decide:**
+  - the LP GRS ground-calibration spectra (Feldman et al. 2004), whose peak-to-total
+    the model must reproduce without a tail if the tail is in flight only;
+  - an MCNP model with the boom and bus;
+  - the regolith leakage's hardness against its depth and density profile.
+
+`main` is unchanged; the two tails are variants. This is the leading open item, and
+it supersedes "the low-energy excess follows Σₐ". Σₐ follows Th and FeO, and the tail
+grows with the line strengths.
+

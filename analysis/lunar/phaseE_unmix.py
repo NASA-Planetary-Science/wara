@@ -78,7 +78,20 @@ def extra_broadening(energy, sigma0, power):
     return k / k.sum(0, keepdims=True)
 
 
-def components(energy, period="high", broaden=None, basis=None):
+def low_energy_tail(energy, fraction, scale):
+    """A channel-to-channel matrix that moves *fraction* of each source
+    channel's counts into an exponential tail below it, falling by e over
+    *scale* x E. Photons that scatter in matter the model leaves out (the
+    spacecraft, the boom) on their way to the crystal arrive this way: below
+    their line, not around it."""
+    below = energy[None, :] - energy[:, None]                  # E_source - E_target
+    k = np.where(below > 0, np.exp(-below / (scale * energy[None, :])), 0.0)
+    norm = k.sum(0, keepdims=True)
+    k = np.divide(k, norm, out=np.zeros_like(k), where=norm > 0) * fraction
+    return k + np.diag(1.0 - fraction * (norm[0] > 0))
+
+
+def components(energy, period="high", broaden=None, basis=None, tail=None):
     """The phase C bases on the data's channels, per unit:
     ``{tag: (latitudes, channels)}`` per unit leaking current above
     YIELD_EMIN for the element tags and continua, per ppm for decay, plus the
@@ -86,7 +99,8 @@ def components(energy, period="high", broaden=None, basis=None):
     widens them with :func:`extra_broadening`; *basis* names another
     100-km basis file, relative to phase C's folder (the archived
     ``../basis-80c/basis-lat.npz`` was built with ENDF/B-VIII Ca and Mg,
-    ``../basis-camg62/basis-lat.npz`` with ENDF/B-VI Ca and Mg)."""
+    ``../basis-camg62/basis-lat.npz`` with ENDF/B-VI Ca and Mg). *tail* =
+    (fraction, scale) adds :func:`low_energy_tail` to every lunar part."""
     import phaseC_figures as C
     from mcstudio.lunar_prospector import map_composition
 
@@ -104,6 +118,8 @@ def components(energy, period="high", broaden=None, basis=None):
         folded = np.array([rebin(f, edges, energy, width) for f in z["by_label"][label]])
         if broaden:
             folded = folded @ extra_broadening(energy, *broaden).T
+        if tail:
+            folded = folded @ low_energy_tail(energy, *tail).T
         if label.endswith("decay"):
             el = label.split()[0]
             out[label] = folded / (ref[el] * 1e6)              # per ppm
@@ -243,7 +259,7 @@ def background(res, var, m):
 
 def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
           parametric=False, period="high", latitude_terms=False, fit_range=FIT,
-          th_u=TH_U, fast_tie=False, broaden=None, ree_scale=1.0, basis=None):
+          th_u=TH_U, fast_tie=False, broaden=None, ree_scale=1.0, basis=None, tail=None):
     """The whole fit. Returns a dict of per-pixel results and diagnostics.
     *th_u* ties U to Th at that ratio (None fits U free). *fast_tie* lets the
     background's amplitudes follow LP-NS's fast rate too: the lunar neutrons
@@ -259,7 +275,7 @@ def unmix(n_bkg=3, iterations=8, emulated=True, chunk=1500, start="uniform",
     sel = (e >= fit_range[0]) & (e < fit_range[1])
     good = (z["n"] >= 10) & np.all(np.isfinite(z["mean"][:, sel]), 1)
     y, var, lat = z["mean"][good][:, sel], z["var"][good][:, sel], z["lat"][good]
-    comp, Y, ref = components(e, period, broaden, basis)
+    comp, Y, ref = components(e, period, broaden, basis, tail)
     comp = {k: v[:, sel] for k, v in comp.items()}
     t = abundance.read_abundance(2)
     l5 = {k: np.asarray(t[k], float)[good] for k in t}
@@ -402,6 +418,10 @@ VARIANTS = {
                               "basis": "../basis-camg62/basis-lat.npz"},
     "Ti capture from ENDF-B-VI": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                   "basis": "basis-lat-ti62.npz"},
+    "low-energy tail 0.3, 0.15 E": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                    "tail": (0.3, 0.15)},
+    "low-energy tail 0.4, 0.3 E": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                   "tail": (0.4, 0.3)},
     "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
@@ -440,7 +460,8 @@ def anchored(out, q):
 #: Variants saved whole, residuals included, for phaseE_figures.py's E06.
 FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
         "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VIII",
-        "Mg from ENDF-B-VI too", "Ti capture from ENDF-B-VI")
+        "Mg from ENDF-B-VI too", "Ti capture from ENDF-B-VI", "low-energy tail 0.3, 0.15 E",
+        "low-energy tail 0.4, 0.3 E")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 
