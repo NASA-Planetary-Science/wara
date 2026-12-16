@@ -400,6 +400,8 @@ VARIANTS = {
                                    "basis": "../basis-80c/basis-lat.npz"},
     "Mg from ENDF-B-VI too": {"n_bkg": 4, "parametric": True, "start": "uniform",
                               "basis": "../basis-camg62/basis-lat.npz"},
+    "Ti capture from ENDF-B-VI": {"n_bkg": 4, "parametric": True, "start": "uniform",
+                                  "basis": "basis-lat-ti62.npz"},
     "U free": {"n_bkg": 4, "parametric": True, "start": "uniform", "th_u": None},
     "background follows latitude": {"n_bkg": 4, "parametric": True, "start": "uniform",
                                     "latitude_terms": True},
@@ -438,7 +440,7 @@ def anchored(out, q):
 #: Variants saved whole, residuals included, for phaseE_figures.py's E06.
 FULL = ("main", "U free", "background follows fast neutrons", "lines wider below 1.5 MeV",
         "lines wider everywhere", "Sm and Gd doubled", "Ca and Mg from ENDF-B-VIII",
-        "Mg from ENDF-B-VI too")
+        "Mg from ENDF-B-VI too", "Ti capture from ENDF-B-VI")
 LIGHT = ("good", "lat", "bounds", "errors", "oxides", "ppm", "s", "history", "chi2", "g", "bkg",
          "energy", "sm", "h")
 

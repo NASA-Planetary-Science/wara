@@ -59,3 +59,11 @@
    its capture lines. Its per-Mg inelastic photon yield fell 13 %, so the fit needs
    more MgO for the same counts. One swap, two different reactions: the scattering
    matches the data better, and the photon yields are unverified.
+8. Energy conservation fixes the total, S_n, not how it is shared. ENDF/B-VIII Ti-48
+   spreads 8.2 MeV over the wrong lines and continuum: the 6.76/6.42 MeV primaries the
+   maps are made from are a quarter of the adopted strength. For a fixed number of
+   counts at 6.4–6.8 MeV, weaker lines per Ti atom need *more* Ti. The fit inflated
+   TiO₂'s contrast (slope 1.53) to make up for them. With the real line strengths, the
+   same counts need less Ti contrast (0.57), and each pixel's TiO₂ is twice as well
+   determined.
+

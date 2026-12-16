@@ -59,6 +59,19 @@ away with Mg's ENDF/B-VI table, so it had come from Mg's neutron scattering. One
 swap changed three things at once: capture photons, inelastic photons and neutron
 transport.
 
+Two more audits followed.
+- **Energy conservation.** Every element's capture gives back its binding energy
+  (0.98–1.01 of S_n), so nothing is missing. The question is only where the energy
+  goes.
+- **Lines against the IAEA's adopted values.**
+  - Fe is right.
+  - ENDF/B-VIII Ti-48 has its 1.38 MeV line at half strength and its 6.4–6.8 MeV
+    primaries at a quarter. ENDF/B-VI Ti has them right, but no inelastic lines at
+    all.
+  - Taking only Ti's capture part from ENDF/B-VI (the basis is tagged by producer)
+    halves TiO₂'s error and moves its slope from 1.53 to 0.57. The excess is
+    untouched.
+
 ## Numbers to carry
 
 | Number | Value | From |
@@ -112,3 +125,5 @@ transport.
    wrong, and what would you check before making it the default?
 7. After the rebuild, ⟨A⟩ from the fast rate improved but MgO from the spectrum got
    worse. Both come from the same swap. Which reactions does each depend on?
+8. A table can conserve energy per capture and still be wrong for mapping. How? Why does
+   Ti's TiO₂ *contrast* fall when its lines get *stronger*?

@@ -2253,3 +2253,109 @@ Apollo 12 5.8 / 6.60 / 7.80; Apollo 14 12.7 / 9.86 / 10.74; Apollo 16 2.2 / 1.99
   - TiO₂;
   - a leave-one-out rule that does not flip on noise.
 
+### 2026-12-15 — The capture spectra, element by element
+
+The low-energy excess follows Σₐ, so the strong absorbers' capture spectra were next.
+`phaseE_capture_energy.py` starts thermal neutrons at the centre of a dilute 10 cm
+sphere of each element, at most 0.3 g/cm² along a radius, so photons leave with ~1 %
+Compton loss. Each element is written exactly as mcstudio writes it in every deck.
+
+**1. Every element gives back its binding energy.** Photon energy per capture over
+the capture-weighted S_n is between 0.980 and 1.010 for:
+
+H, Na, Mg, Al, Si, K, Ca, Ti, Cr, Mn, Fe, Sm, Gd.
+
+Hydrogen, one 2.225 MeV line, reads 0.987: that is the sphere's Compton loss. **No
+capture energy is missing.** The excess, if it is in the capture data, is in how
+the energy is split.
+
+**2. Lines against the IAEA's adopted values** (PGAA database, Choi et al. 2007;
+photons per 100 captures, σγ/σ₀):
+
+| Line (keV) | IAEA | MCNP |
+|---|---|---|
+| Fe 7631 / 7646 | 25.5 / 21.4 | 26.8 / 23.0 |
+| Fe 5920 / 6018 | 8.8 / 8.9 | 8.9 / 9.1 |
+| Fe 352 / 1613 / 1725 | 10.7 / 6.0 / 7.1 | 8.6 / 4.9 / 6.1 |
+| Ti 1382 | 85.2 | **44.7** |
+| Ti 6760 / 6418 | 48.8 / 32.2 | **9.1 / 7.6** (spread over 40 keV; ~12 / 10 in all) |
+| Ti 1586 | 10.3 | **26.7** |
+| Ti 342 | 30.3 | 16.5 |
+| Sm-149: 334 / 439 / 737 | 86 / 52 / 11 per Sm-149 capture | **no lines** in any evaluation |
+| Gd-157: 182 / 944 / 962 | 18 / 7.8 / 5.2 per Gd-157 capture | **no lines** in any evaluation |
+
+- **Fe is right.**
+- **ENDF/B-VIII's Ti-48 is wrong**, as Ca-40's was. It conserves energy but puts it
+  into the wrong lines:
+  - the 1.382 MeV line at half strength;
+  - the 6.76 and 6.42 MeV primaries, Ti's mapping lines, at about a quarter;
+  - 1.586 MeV at 2.6×.
+- ENDF/B-VII.0 and VII.1 Ti and the natural `.66c`, `.60c`, `.50c` and `.42c` have no
+  Ti capture lines at all. **ENDF/B-VI's `22000.62c` has the adopted ones:**
+
+  | Line (keV) | IAEA | `.62c` |
+  |---|---|---|
+  | 1382 | 85 | 81 |
+  | 6760 | 49 | 44 |
+  | 6418 | 32 | 29 |
+  | 1586 | 10.3 | 10.7 |
+- Sm-149 and Gd-157 are continua in every installed evaluation. Sm's real 334 and 439
+  keV lines become a smooth hump at 0.3–0.5 MeV. Gd's 944 and 962 keV lines (13 per
+  100 Gd-157 captures, inside the excess band) are missing.
+
+**3. But ENDF/B-VI Ti has no fast-neutron lines.** `phaseE_inelastic_lines.py`, now
+with Ti:
+- `22000.62c` has no 0.984 MeV line (⁴⁸Ti's 2⁺). `.80c` gives it 610–920 mb from 2 to
+  14 MeV.
+- It has no 1.312, 0.889 or 1.437 MeV lines either.
+- (`.70c` agrees with `.80c` up to 3 MeV and falls off above.)
+
+So Ti cannot simply move to `.62c` as Ca did: the inelastic loss would be worse than
+the capture gain, as Mg's was.
+
+**4. Ti's capture from ENDF/B-VI, its inelastic from ENDF/B-VIII.** The basis is
+tagged by producer, so the two can be combined.
+- **How** (`phaseE_ti_capture.py`; variant "Ti capture from ENDF-B-VI"):
+  - phase C's tagged cascade rerun with Ti as `22000.62c`;
+  - only its "Ti capture" part taken;
+  - every other part, Ti's inelastic lines among them, kept from phase C;
+  - the total adjusted to match.
+
+  The Ti capture photons leaving the surface fall 13 % (0.00703 → 0.00610
+  /cm²/s), with the energy moved into the right lines.
+- **The refit** (slopes against Level 5):
+
+  | | χ²/dof | TiO₂ slope, r (1σ) | FeO | MgO | CaO | SiO₂ | K | Th | α (Th 1–3/3–6/>6 ppm) |
+  |---|---|---|---|---|---|---|---|---|---|
+  | `main` | 1.0792 | 1.53, 0.64 (1.21) | 0.88 | 1.15 | 1.35 | 1.10 | 0.93 | 1.02 | 0.68/0.71/0.76 |
+  | Ti capture `.62c` | 1.0789 | **0.57, 0.69 (0.56)** | 0.70 | 1.24 | 1.12 | 1.16 | 0.98 | 1.04 | 0.64/0.69/0.75 |
+
+- **TiO₂ becomes twice as well constrained,** with its 1σ halved. The real 6.76 and
+  6.42 MeV lines are four times stronger per Ti than the model said. Its contrast
+  drops from 1.53 to 0.57× Level 5: the fit no longer needs extra Ti to make up for
+  weak lines.
+- FeO falls (0.88 → 0.70): Fe's 7.6 MeV and Ti's 6.4–6.8 MeV lines share a region,
+  and some FeO contrast was standing in for Ti.
+- **The low-energy excess does not move:**
+
+  | Group | 0.75–0.9 MeV | 1.05–1.4 MeV |
+  |---|---|---|
+  | low-Th mare | +6.2 → +7.6 | +4.5 → +5.0 |
+  | KREEP mare | +14.3 → +15.7 | +12.8 → +12.7 |
+
+  Ti's 1.382 MeV line was half strength, and doubling it changes nothing there. The
+  excess is not Ti.
+
+**What it means.**
+- ENDF/B-VIII Ti-48's capture photons are wrong in the same way as Ca-40's. Ti matters
+  more for the maps, because its capture lines are the ones it is mapped by.
+- The fix cannot be one table, because no installed evaluation has both Ti's capture
+  and inelastic lines. It can be done per producer in the basis, as here. For phase D's
+  library it would need the same tag exchange; its Ti capture yield comes from the
+  `.80c` runs, used as a relative variation only.
+- Gd's and Sm's capture spectra are continua with no lines. Gd's real 944/962 keV
+  lines fall in the excess band, and KREEP is where Gd is. A capture spectrum built
+  from the adopted lines (Gd, Sm) is the next test of the excess.
+- `main` is unchanged. Whether "Ti capture from ENDF-B-VI" becomes `main` is the
+  maintainer's call: it moves TiO₂ from 1.53 to 0.57× Level 5.
+
