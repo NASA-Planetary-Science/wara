@@ -3,8 +3,3 @@
 # the importable package and are excluded from the wheel too (see pyproject).
 prune wara/planetary-nuclear-spect
 prune scratch
-# The lunar-maps lab material (analysis scripts, notes, plan) is research
-# record, not package; it stays in the repository only.
-prune analysis
-prune docs/lunar-maps
-exclude docs/lunar-maps-plan.md
